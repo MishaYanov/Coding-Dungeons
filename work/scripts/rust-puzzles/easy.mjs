@@ -20,7 +20,7 @@ p('edges|Read the end markers|Option|Slices',
     Some(@last - first~last + 1 - first~last + first~(last - first).abs()@) // Preserve the sign so a falling reading stays negative.
 }`, samples, [[1,0,2]]),
 p('even-sum|Even tolls|Iterators|Parity',
-  'Sum the squares of every even reading, including negative readings. There are at most 100 readings of magnitude at most 100.',
+  'Sum the squares of every even reading, including negative readings. There are at most 100 readings, each with magnitude at most 100.',
   'Filter before transforming. Squaring discards the sign, and summing has a natural zero for an empty iterator.',
   linear, [['&[-2,3,4]',20],['&[]',0]],
 `fn solve(xs: &[i32]) -> i32 {
@@ -174,7 +174,7 @@ p('partition|Move rejected parcels|Ownership|Vectors',
     (yes, no)
 }`),
 p('average|Mean of valid samples|Arithmetic|Iterators',
-  'Compute the integer mean of nonnegative readings, rounded down. Return None when no reading qualifies. At most 100 readings have magnitude at most 100.',
+  'Compute the integer mean of nonnegative readings, rounded down. Return None when no reading qualifies. There are at most 100 readings, each with magnitude at most 100.',
   'Collect the qualifying readings once so the numerator and denominator cover exactly the same sample.',
   'O(n) time and O(n) temporary space.', [['&[-5,0,5,3]','Some(2)'],['&[-1]','None']],
 `fn solve(xs: &[i32]) -> Option<i32> {

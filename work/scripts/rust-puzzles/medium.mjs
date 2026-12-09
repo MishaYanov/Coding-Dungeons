@@ -7,7 +7,7 @@ export default [
 p('stairs|Count ascending steps|Windows|Folds',
   'Count adjacent rises of at least gap in a signed i16 trail. A rise must be strictly positive even when gap is zero. Inputs and gap have magnitude at most 100. Compute the effective threshold once, outside the loop.',
   'Compare each reading with its immediate predecessor and count qualifying transitions, including overlapping ones.',
-  linear, [['&[1,1,2,5], 0',2],['&[3,2,4,5], 2',1]], 
+  linear, [['&[1,1,2,5], 0',2],['&[3,2,4,5], 2',1]],
 `fn solve(xs: &[i16], gap: i16) -> usize {
     let threshold = @gap.max(1)~gap~gap.max(2)~gap.min(1)@; // The smallest positive integral rise is one.
     let mut count = @0~1~xs.len()~threshold as usize@; // No transition has been seen at entry.

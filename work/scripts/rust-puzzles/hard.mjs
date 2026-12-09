@@ -24,7 +24,7 @@ p('lower|Insertion before equals|Binary search|Duplicates',
     low
 }`,withArgs(sorted,[-2,0,1,2,3,4,5]), [[1,0,2,3,4,5,6],[0,1,3,2,4,5,6],[1,0,3,2,4,5,6]]),
 p('max-subarray|Best uninterrupted gain|Dynamic programming|Signed values',
-  'Return the maximum sum of a nonempty contiguous segment, or None for empty input. At most 100 readings have magnitude at most 100. Seed the running sum before the global maximum.',
+  'Return the maximum sum of a nonempty contiguous segment, or None for empty input. There are at most 100 readings, each with magnitude at most 100. Seed the running sum before the global maximum.',
   'At each position a best ending segment either starts here or extends the previous best ending segment. The separate global maximum remembers profitable segments that finished earlier.',
   linear,[['&[-5,-2,-7]','Some(-2)'],['&[3,-1,4,-8]','Some(6)']],
 `fn solve(xs: &[i32]) -> Option<i32> {
@@ -39,7 +39,7 @@ p('max-subarray|Best uninterrupted gain|Dynamic programming|Signed values',
     Some(best)
 }`,[...samples,'&[3,-9,4]','&[2,1,-8,7]']),
 p('pair-sum|Count indexed pairs|HashMap|Combinatorics',
-  'Count all pairs i < j whose values sum to target. Duplicate values at different positions count independently. Inputs have at most 100 integers of magnitude ≤ 100, including target. Create the frequency table before the counter.',
+  'Count all pairs i < j whose values sum to target. Duplicate values at different positions count independently. The slice contains at most 100 integers. Each value and the target have magnitude at most 100.',
   'Look up the complement among earlier positions and add its multiplicity before recording the current value.',
   'Expected O(n) time and O(n) space.', [['&[2,2,2], 4',3],['&[1,3,2,2], 4',2]],
 `fn solve(xs: &[i32], target: i32) -> usize {
@@ -86,7 +86,7 @@ p('ring|Rotate a borrowed ring|Ownership|Slices',
     @xs~xs.into_iter().rev().collect()~xs.into_iter().skip(cut).collect()~xs.into_iter().take(cut).collect()@ // Return ownership of the entire rotated vector.
 }`,['vec![4,1,7,2,3], 3','vec![4,1,7,2,3], 0'], [[0,1,2,3,5,4,6],[0,2,1,3,4,5,6],[2,0,1,3,4,5,6],[0,2,1,3,5,4,6],[2,0,1,3,5,4,6]]),
 p('coverage|Merge overlapping windows|Intervals|Sorting',
-  'Merge nonempty half-open intervals in ascending start order, treating touching endpoints as continuous. Inputs lie in 0..100. Use the last emitted interval as the active one.',
+  'Merge nonempty half-open intervals in ascending start order, treating touching endpoints as continuous. Each endpoint is between 0 and 100 inclusive. Use the last emitted interval as the active one.',
   'Sorting guarantees later intervals cannot extend a closed region backward. A nested interval must leave the larger endpoint intact.',
   logSpace,[['vec![(5,6),(1,5),(2,4)]','[(1, 6)]'],['vec![(2,3),(7,9)]','[(2, 3), (7, 9)]']],
 `fn solve(mut spans: Vec<(i32,i32)>) -> Vec<(i32,i32)> {
@@ -104,7 +104,7 @@ p('coverage|Merge overlapping windows|Intervals|Sorting',
     @out~out.into_iter().rev().collect()~out.into_iter().take(1).collect()~out.into_iter().skip(1).collect()@ // Return each disjoint region once and in order.
 }`,['vec![(1,3),(7,12),(8,10)]','vec![(1,9),(2,3)]']),
 p('cooldown|Suppress repeated alerts|HashMap|Time',
-  'Events are (device, second) in nondecreasing time order. Accept the first per device and later ones at least five seconds after the last accepted event on that device. Return accepted input indices in order. Seconds are 0..100.',
+  'Events are (device, second) in nondecreasing time order. Accept the first per device and later ones at least five seconds after the last accepted event on that device. Return accepted input indices in order. Timestamps range from 0 through 100 seconds.',
   'Keep one accepted timestamp per key. A rejected event cannot extend the cooldown.',
   'Expected O(n) time and O(n) space.', [['&[(1,0),(1,3),(2,3),(1,5)]','[0, 2, 3]'],['&[(1,9)]','[0]']],
 `fn solve(events: &[(i32,i32)]) -> Vec<usize> {
@@ -246,9 +246,9 @@ p('replay|Suppress duplicate receipts|Idempotency|HashMap',
     out
 }`,['&[(3,-2),(3,-2),(3,-9),(5,-2)]']),
 p('pipe|Bounded mailbox|Channels|Backpressure',
-  'Offer each value to a fresh bounded synchronous channel without waiting. Start with no receiver activity. After each offer, try one receive only for a positive input. Return drained values in order and count rejected offers. Leave any remaining queue intact until return.',
+  'Create one bounded synchronous channel with capacity from 0 through 100. Offer the values in sequence without waiting. After each offer, try one receive only for a positive input. Return drained values in order and count rejected offers. Leave any remaining queue intact until return.',
   'try_send reports a full buffer immediately. Each positive arrival drives one later nonblocking receive even if the offer itself failed. Capacity zero cannot rendezvous here.',
-  'O(n) time, O(capacity + n) space.', [['&[-2,4,5], 1','([-2, 5], 1)'],['&[2], 0','([], 1)']],
+  'O(n + capacity) time including channel setup, and O(n + capacity) space including output.', [['&[-2,4,5], 1','([-2, 5], 1)'],['&[2], 0','([], 1)']],
 `fn solve(xs:&[i32], capacity:usize) -> (Vec<i32>,usize) {
     let (tx,rx) = std::sync::mpsc::sync_channel(@capacity~capacity+1~capacity.saturating_sub(1)~1@); // Honor the supplied queue bound, including zero.
     let mut out = vec![];
@@ -265,7 +265,7 @@ p('pipe|Bounded mailbox|Channels|Backpressure',
     (out, @rejected~rejected.saturating_sub(1)~xs.len()~rejected+1@) // Remaining buffered items were accepted.
 }`,args),
 p('guard|Observe borrow conflicts|RefCell|Interior mutability',
-  'Open a shared RefCell borrow, verify that a mutable borrow is blocked, release the shared guard, then add delta under an exclusive guard. Return (was blocked, final value). Inputs lie in −100..100.',
+  'Open a shared RefCell borrow, verify that a mutable borrow is blocked, release the shared guard, then add delta under an exclusive guard. Return (was blocked, final value). Both inputs are between −100 and 100 inclusive.',
   'RefCell enforces borrowing at runtime. An explicit drop ends the shared guard before a fallible mutable borrow.',
   'O(1) time and space.', [['7, 3','(true, 10)'],['-2, 5','(true, 3)'],['-4, -1','(true, -5)'],['2, -3','(true, -1)']],
 `fn solve(seed:i32, delta:i32) -> (bool,i32) {
@@ -326,7 +326,7 @@ p('lowercase|Case-insensitive registry|Strings|HashMap',
     @None~Some((String::new(),0))~(!seen.is_empty()).then(||(String::new(),seen.len()))~Some((s.to_owned(),1))@ // Exhaustion without a repeat has no winner.
 }`,[...texts,'"É é"','"aa ab AA"','"a a"'], [[0,1,2,4,3,5,6],[0,4,1,2,3,5,6],[0,1,4,2,3,5,6]]),
 p('timeline|Union of permissions|Bit masks|Expiration',
-  'Each grant is (start, duration, permission bits). At time now combine active masks by bitwise union. A grant is active from start inclusive to start + duration exclusive. Times are 0..100. Return only the low four bits.',
+  'Each grant is (start, duration, permission bits). At time now combine active masks by bitwise union. A grant is active from start inclusive to start + duration exclusive. Start times, durations and now range from 0 through 100. Return only the low four bits.',
   'Compute the exclusive expiration, skip inactive windows, then accumulate flags with bitwise OR. Mask once at the end.',
   linear,[['&[(0,4,3),(2,3,21)], 2',7],['&[(3,0,1)], 3',0]],
 `fn solve(grants:&[(u16,u16,u16)], now:u16) -> u16 {
