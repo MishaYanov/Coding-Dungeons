@@ -75,6 +75,30 @@ test('mobile puzzle progress, paid reviews and the shared wallet survive a valid
   await assert.rejects(fixture().api('/api/puzzles',{hero}));
 });
 
+test('mobile puzzles keep a fallen hero read-only and load pre-puzzle saves with an empty library', async () => {
+  const engine = fixture({worldId:'rust'});
+  const create = name => engine.api('/api/heroes', {method:'POST', body:{name, oneLife:true}});
+  const {hero} = await create('Returning explorer');
+  const legacy = await engine.exportBackup();
+  delete legacy.heroes[0].puzzles;
+  const restored = fixture({worldId:'rust'});
+  await restored.importBackup(legacy);
+  const {puzzles} = await restored.api('/api/puzzles', {hero});
+  assert.ok(puzzles.every(item => item.status === 'new'));
+  const url = '/api/puzzles/' + puzzles[0].id;
+  const open = await restored.api(url + '/start', {method:'POST', hero, body:{
+    revision:puzzles[0].revision, version:0, submissionId:'open', format:'order', stakes:'risk',
+  }});
+  const {hero:other} = await restored.api('/api/heroes', {method:'POST', body:{name:'Another explorer'}});
+  assert.equal((await restored.api(url, {hero:other})).puzzle.run, null);
+  restored.repository.mutate(hero.id, record => { record.hp = 0; });
+  const picks = open.puzzle.run.pool.map(option => option.id);
+  await assert.rejects(restored.api(url + '/submit', {method:'POST', hero, body:{
+    revision:puzzles[0].revision, version:open.puzzle.version, submissionId:'submit', picks,
+  }}), /fallen/i);
+  assert.deepEqual((await restored.api(url, {hero})).puzzle, open.puzzle);
+});
+
 test('mobile campaign exposes all World 1 pages and exercise metadata', async () => {
   const {api} = fixture();
   assert.deepEqual((await api('/api/worlds')).worlds.map(({id, number}) => [id, number]),

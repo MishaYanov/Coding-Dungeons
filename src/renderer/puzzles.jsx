@@ -162,6 +162,7 @@ function Walkthrough({ guide }) {
   return <section className="puzzle-walkthrough">
     <h3>Solution walkthrough</h3>
     <p>{guide.approach}</p>
+    {guide.arrangements > 1 && <p>This is one of {guide.arrangements} accepted arrangements. The line numbers below follow this version.</p>}
     <pre><code>{source}</code></pre>
     <h4>Why each line works</h4>
     {guide.lines.map((line, index) => typeof line === 'string' ? null :
@@ -193,6 +194,7 @@ function Puzzle({ id, actions, fallen, balance, busy, setBusy }) {
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
   const [award, setAward] = useState(0);
+  const [runNumber, setRunNumber] = useState(0);
   const heading = useRef(null);
   const pending = useRef(null);
   const failed = useRef(null);
@@ -212,7 +214,7 @@ function Puzzle({ id, actions, fallen, balance, busy, setBusy }) {
       node.focus({preventScroll:true});
       node.closest('.dialog-content').scrollTop = 0;
     }
-  }, [puzzle?.id, puzzle?.run?.phase, puzzle?.run?.format]);
+  }, [puzzle?.id, puzzle?.run?.phase, runNumber]);
 
   function refresh() {
     failed.current = null;
@@ -235,6 +237,7 @@ function Puzzle({ id, actions, fallen, balance, busy, setBusy }) {
         {body:request.body});
       failed.current = null;
       setPuzzle(result.puzzle);
+      if (request.action === 'start' || request.action === 'restart') setRunNumber(value => value + 1);
       setAward(!puzzle.clear && result.puzzle.clear ? result.puzzle.clear.reward : 0);
       return true;
     } catch (failure) {
@@ -290,7 +293,7 @@ function Puzzle({ id, actions, fallen, balance, busy, setBusy }) {
     </>}
   </div>;
 
-  return <PuzzleRun key={run.phase + '-' + run.format} puzzle={puzzle} send={send} disabled={disabled} balance={balance} errorPanel={errorPanel}>
+  return <PuzzleRun key={run.phase + '-' + runNumber} puzzle={puzzle} send={send} disabled={disabled} balance={balance} errorPanel={errorPanel}>
     {intro}
     {clear && <details>
       <summary>Review the unlocked solution or start another replay</summary>

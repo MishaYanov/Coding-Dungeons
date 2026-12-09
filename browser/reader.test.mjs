@@ -1015,6 +1015,12 @@ test('puzzle choices stay neutral, a paid hint follows the failed snapshot, and 
   await submit.click();
   await dialog.getByRole('heading', {name:'Solution walkthrough'}).waitFor();
   await button('Replay reconstruction').click();
+  await button(slots(second)[0].correct.trim()).click();
+  const replayHelp = dialog.getByText('Review the unlocked solution or start another replay', {exact:true});
+  await replayHelp.click();
+  await button('Replay reconstruction').click();
+  await button(slots(second)[0].correct.trim()).waitFor();
+  assert.equal(await dialog.getByRole('heading', {name:'Solution walkthrough'}).isVisible(), false);
   for (const line of slots(second)) await button(line.correct.trim()).click();
   await submit.click();
   await dialog.getByRole('heading', {name:'Solution walkthrough'}).waitFor();

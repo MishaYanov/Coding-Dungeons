@@ -130,3 +130,19 @@ test('backups reject impossible Risk histories, fabricated clears and invalid re
     {...state, receipt:{...state.receipt, fingerprint:'invalid'}},
   ]) assert.equal(validPuzzleState(puzzle, bad), false);
 });
+
+test('a replay keeps private first-clear evidence that can be graded again during restore', () => {
+  const g = game();
+  const start = g.act('start', {format:'assemble', stakes:'risk'});
+  const win = g.act('submit', {picks:picksFor(start)});
+  assert.equal(win.clear.proof, undefined);
+  const replay = g.act('start', {format:'order', stakes:'practice'});
+  assert.deepEqual(replay.clear, win.clear);
+  const forged = g.state();
+  forged.clear = win.clear;
+  assert.equal(validPuzzleState(puzzle, forged), false, 'a reward claim alone cannot prove a clear');
+  const corrupted = g.state();
+  corrupted.clear.proof.picks[0] = start.run.lines[1].options.find(
+    option => option.id !== corrupted.clear.proof.picks[0]).id;
+  assert.equal(validPuzzleState(puzzle, corrupted), false);
+});
