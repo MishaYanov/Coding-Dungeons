@@ -11,6 +11,7 @@ import goExercises from '../data/workbench/go.mjs';
 import {normalizeWorkbenchJob} from '../lib/workbench-runner-job.mjs';
 import {quickjsSecurityCases, quickjsSecurityJob} from '../test/fixtures/quickjs-security.mjs';
 import {diamondName, diamondSolution} from './diamond-fixture.mjs';
+import {clearPackagedPuzzle} from './puzzle-fixture.mjs';
 
 // This harness owns only the separately installed debug application. It never
 // installs an APK, clears application data, starts Chrome, or creates a reverse.
@@ -286,6 +287,18 @@ test('the installed Android test APK dismisses goblin victory while keeping its 
   await (await openMenu(page)).getByRole('button', {name:'Character sheet', exact:true}).click();
   await page.getByRole('dialog', {name:'Character sheet', exact:true})
     .getByText('Diamonds collected · 3', {exact:true}).waitFor();
+});
+
+test('the installed Android test APK solves puzzles and opens both walkthroughs offline', {
+  skip:!serial && 'Set FERRUM_ANDROID_EMULATOR and FERRUM_ADB after installing the debug APK.',
+  timeout:90_000,
+}, async t => {
+  const {page} = await attach(t);
+  for (const id of ['typescript','rust']) {
+    await createHero(page, worlds.find(world => world.id === id), `Solver ${Date.now().toString(36)}`);
+    await openMenu(page);
+    await clearPackagedPuzzle(page, id);
+  }
 });
 
 test('the installed Android test APK opens Rust API references from the GM tab offline', {
