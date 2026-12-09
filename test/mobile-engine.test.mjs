@@ -8,6 +8,7 @@ import { localCatalog } from '../lib/mobile/catalog.mjs';
 import { mobileReaderKey } from '../lib/mobile/input.mjs';
 import { createMobileRepository } from '../lib/mobile/repository.mjs';
 import { reviewWritten } from '../lib/mobile/written-review.mjs';
+import { puzzleJourney } from './fixtures/puzzle-journey.mjs';
 
 const identity = value => value;
 
@@ -56,6 +57,23 @@ function fixture(options = {}) {
   const storage = options.storage ?? memoryStorage();
   return {...createMobileEngine({repository, storage, grade, ...options}), calls, repository, storage};
 }
+
+test('mobile puzzle progress, paid reviews and the shared wallet survive a validated restore',async()=>{
+  const engine=fixture({worldId:'typescript'});
+  const {hero}=await engine.api('/api/heroes',{method:'POST',body:{name:'Pocket Puzzler',oneLife:true}});
+  const get=path=>engine.api(path,{hero});
+  const post=(path,body)=>engine.api(path,{method:'POST',hero,body});
+  const {path,nextPath}=await puzzleJourney(get,post);
+  assert.equal((await get('/api/progress')).combat.hp,100);
+  const backup=await engine.exportBackup();
+  const restored=fixture({worldId:'typescript'});
+  const forged=structuredClone(backup);
+  Object.values(forged.heroes[0].puzzles)[0].clear.reward=500;
+  await assert.rejects(restored.importBackup(forged));
+  await restored.importBackup(backup);
+  for(const url of [path,nextPath]) assert.deepEqual(await restored.api(url,{hero}),await get(url));
+  await assert.rejects(fixture().api('/api/puzzles',{hero}));
+});
 
 test('mobile campaign exposes all World 1 pages and exercise metadata', async () => {
   const {api} = fixture();

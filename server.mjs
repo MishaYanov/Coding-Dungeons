@@ -17,6 +17,7 @@ import rustSuites, { rustBossCoverage } from './data/workbench/rust.mjs';
 import { publicSideQuest, sideQuestRoutes, sideQuestsFor } from './lib/side-quests.mjs';
 import { suggestions } from './data/workbench/suggestions.mjs';
 import { evaluateTrial, trialsFor } from './lib/trials.mjs';
+import { puzzleRoute } from './lib/puzzle-catalog.mjs';
 import { diamondExercise, diamondStage, diamondView, evaluateDiamondChoice, evaluateDiamondCode,
   refreshDiamondOutcome, settleDiamond, startDiamond } from './lib/diamond-encounter.mjs';
 import { diamondChoiceStage } from './lib/diamond-content.mjs';
@@ -816,6 +817,12 @@ const server = createServer(async (request,response) => {
       const heroRoute = path.match(/^\/api\/heroes\/([^/]+)$/);
       if (heroRoute) return deleteHero(request, response, world, heroRoute[1]);
     }
+    if (path === '/api/puzzles' || path.startsWith('/api/puzzles/')) {
+      const route = await puzzleRoute(world.info.id,path,method);
+      const heroId = await requireHero(request,world);
+      const body = route.action ? await readJson(request) : undefined;
+      return json(response,store.puzzles(heroId,world.info.id,route,body));
+    }
     if (sideQuestRoutes.has(path) && (method === 'GET' || method === 'POST')) {
       const sideQuest = world.sideQuestMap.get(path);
       if (!sideQuest) throw new HttpError(404, 'Side quest not found in this world.');
@@ -915,6 +922,7 @@ const server = createServer(async (request,response) => {
     if (error.code === 'DIAMOND_STAGE_INVALID') return json(response, {error:error.message}, 400);
     if (error.code === 'DIAMOND_STAGE_LOCKED') return json(response, {error:error.message}, 409);
     if (error.code === 'MERCHANT_HERO_MISSING') return json(response, {error:error.message}, 404);
+    if (error.code === 'PUZZLE_ERROR') return json(response, {error:error.message}, error.status);
     if (error.code === 'ERR_SQLITE_ERROR' && error.errcode === 787) {
       // A grading request may reach its final write after its hero was deleted.
       const world = worldMap.get(request.headers['x-ferrum-world'] ?? 'rust');

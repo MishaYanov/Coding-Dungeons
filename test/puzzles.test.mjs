@@ -102,3 +102,31 @@ test('reject invalid state, malformed actions, stale revisions and stale drafts'
     assert.equal(validPuzzleState(puzzle,{...before,...change}),false);
   }
 });
+
+test('Risk restarts use a fresh unsolved layout even when randomness repeats', t => {
+  t.mock.method(Math, 'random', () => 0.999);
+  const g = game();
+  const first = g.act('start', {format:'order', stakes:'risk'}).run;
+  const picks = first.pool.map(option => option.id);
+  for (let i = 0; i < 3; i++) g.act('submit', {picks});
+  const fresh = g.act('restart', {stakes:'risk'}).run;
+  assert.notDeepEqual(fresh.pool, first.pool);
+  assert.equal(fresh.hearts, 3);
+  assert.equal(g.act('submit', {picks}).run.hearts, 2);
+  const correct = ['first','second','combine'].map(text => fresh.pool.find(item => item.text === text).id);
+  assert.equal(g.act('submit', {picks:correct}).clear.reward, 2);
+});
+
+test('backups reject impossible Risk histories, fabricated clears and invalid receipts', () => {
+  const g = game();
+  const run = g.act('start', {format:'order', stakes:'risk'}).run;
+  g.act('submit', {picks:run.pool.map(option => option.id)});
+  const state = g.state();
+  for (const bad of [
+    {...state, run:{...state.run, hearts:3}},
+    {...state, run:{...state.run, layout:[0,1,2]}},
+    {...state, run:{...state.run, stakes:'practice', hearts:null},
+      version:3, clear:{format:'order', stakes:'risk', reward:2, hinted:false}},
+    {...state, receipt:{...state.receipt, fingerprint:'invalid'}},
+  ]) assert.equal(validPuzzleState(puzzle, bad), false);
+});

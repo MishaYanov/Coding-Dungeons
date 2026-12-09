@@ -11,6 +11,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { openStore } from '../lib/store.mjs';
+import { puzzleJourney } from './fixtures/puzzle-journey.mjs';
 import rustPages from '../data/pages.json' with {type:'json'};
 import rustCampaign from '../data/campaign.json' with {type:'json'};
 
@@ -91,6 +92,17 @@ async function request(path, { method = 'GET', hero, headers = {}, body, rawBody
   if (status >= 400) assert.equal(typeof payload.error, 'string');
   return { payload, response };
 }
+
+test('coding puzzle API keeps choices private and settles competing diamond purchases once', async () => {
+  const headers={'X-Ferrum-World':'typescript'};
+  const {payload:{hero}}=await request('/api/heroes',{method:'POST',headers,body:{name:'Puzzle Courier'},status:201});
+  const get=async path=>(await request(path,{headers,hero})).payload;
+  const post=async (path,body)=>(await request(path,{method:'POST',headers,hero,body})).payload;
+  const {path}=await puzzleJourney(get,post);
+  assert.equal((await get('/api/progress')).merchant.balance,0);
+  await request('/api/puzzles',{headers:{'X-Ferrum-World':'go'},hero,status:404});
+  await request(path,{headers:{'X-Ferrum-World':'rust'},hero,status:404});
+});
 
 async function createHero(name, path) {
   const { payload, response } = await request('/api/heroes', {

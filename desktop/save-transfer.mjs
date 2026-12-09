@@ -3,6 +3,8 @@ import { join } from 'node:path';
 import { backup, DatabaseSync } from 'node:sqlite';
 import { createSaveSchema, goblinDiamonds, openStore } from '../lib/store.mjs';
 import { validMerchantState } from '../lib/merchant.mjs';
+import { puzzleCatalog } from '../lib/puzzle-catalog.mjs';
+import { validPuzzleState } from '../lib/puzzles.mjs';
 import { isReaderHeroId, maxReaderValueBytes } from './reader-storage.mjs';
 
 const files = ['ferrum.sqlite', 'ferrum.javascript.sqlite', 'ferrum.typescript.sqlite', 'ferrum.go.sqlite', 'ferrum.csharp.sqlite'];
@@ -93,7 +95,7 @@ function supportedLegacy(db, objects) {
   });
 }
 
-function inspect(db, {allowLegacy = true, validatePayloads = false, validateRows = false} = {}) {
+function inspect(db, {allowLegacy = true, validatePayloads = false, validateRows = false, catalog} = {}) {
   const objects = schemaObjects(db);
   const tables = new Set(objects.filter(({type}) => type === 'table').map(({name}) => name));
   const legacy = !tables.has('heroes') && [...legacyColumns.keys()].some(name => tables.has(name));
@@ -112,7 +114,7 @@ function inspect(db, {allowLegacy = true, validatePayloads = false, validateRows
   }
   if (validatePayloads && !legacy) {
     inspectSavedPayloads(db, tables);
-    inspectMerchant(db, tables);
+    inspectMerchant(db, tables, catalog);
   }
   const occupied = saveTables.some(table => tables.has(table) && db.prepare(`SELECT 1 FROM ${table} LIMIT 1`).get());
   return {legacy, occupied};
@@ -304,13 +306,28 @@ function inspectSavedPayloads(db, tables) {
   }
 }
 
-function inspectMerchant(db, tables) {
+function inspectMerchant(db, tables, catalog) {
+  const hasGoblin = tables.has('diamond_encounters') && tables.has('encounter_completions');
+  const funds = new Map();
+  const loot = heroId => hasGoblin ? goblinDiamonds(db,heroId) : 0;
+  if (tables.has('coding_puzzles')) {
+    const invalid = 'Invalid save payload in coding_puzzles.state.';
+    if (db.prepare(`SELECT 1 FROM coding_puzzles WHERE length(CAST(state AS BLOB)) > 8192
+      OR length(CAST(puzzle_id AS BLOB)) > 64 LIMIT 1`).get()) throw new Error(invalid);
+    for (const row of db.prepare('SELECT hero_id, puzzle_id, state FROM coding_puzzles').iterate()) {
+      let state;
+      try { state = JSON.parse(row.state); } catch { throw new Error(invalid); }
+      if (!validPuzzleState(catalog.get(row.puzzle_id),state)) throw new Error(invalid);
+      const before = funds.get(row.hero_id) ?? loot(row.hero_id);
+      funds.set(row.hero_id,before+(state.clear?.reward ?? 0)-state.hints);
+    }
+    for (const amount of funds.values()) if (amount < 0) throw new Error(invalid);
+  }
   if (!tables.has('hero_merchant')) return;
   const message = 'Invalid save payload in hero_merchant.state.';
   if (db.prepare('SELECT 1 FROM hero_merchant WHERE length(CAST(state AS BLOB)) > 1024 LIMIT 1').get()) {
     throw new Error(message);
   }
-  const hasGoblin = tables.has('diamond_encounters') && tables.has('encounter_completions');
   const oneLife = tables.has('one_life_heroes')
     ? db.prepare('SELECT 1 FROM one_life_heroes WHERE hero_id = ?') : null;
   for (const {hero_id:heroId, state} of db.prepare('SELECT hero_id, state FROM hero_merchant').iterate()) {
@@ -318,7 +335,7 @@ function inspectMerchant(db, tables) {
     let value;
     try { value = JSON.parse(state); }
     catch (error) { throw new Error(message, {cause:error}); }
-    const earned = hasGoblin ? goblinDiamonds(db, heroId) : 0;
+    const earned = funds.get(heroId) ?? loot(heroId);
     if (!validMerchantState(value, earned) || (value.potionsBought > 0 && !oneLife?.get(heroId))) {
       throw new Error(message);
     }
@@ -433,11 +450,13 @@ async function snapshotSaves(source, destination, {forImport = false, maxDatabas
       } finally {
         db.close();
       }
+      const world = name === 'ferrum.sqlite' ? 'rust' : name.split('.')[1];
+      const catalog = await puzzleCatalog(world);
       const snapshot = openReadOnly(snapshotPath);
       let legacy;
       try {
         checkDatabaseSize(snapshot, maxDatabaseBytes);
-        ({legacy} = inspect(snapshot, {validatePayloads:true, validateRows:forImport}));
+        ({legacy} = inspect(snapshot, {validatePayloads:true, validateRows:forImport, catalog}));
       } finally {
         snapshot.close();
       }
@@ -447,7 +466,7 @@ async function snapshotSaves(source, destination, {forImport = false, maxDatabas
         const verified = openReadOnly(snapshotPath);
         try {
           checkDatabaseSize(verified, maxDatabaseBytes);
-          inspect(verified, {allowLegacy:false, validatePayloads:true, validateRows:true});
+          inspect(verified, {allowLegacy:false, validatePayloads:true, validateRows:true, catalog});
         } finally {
           verified.close();
         }
