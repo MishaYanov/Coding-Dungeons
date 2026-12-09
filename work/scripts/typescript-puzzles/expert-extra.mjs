@@ -14,7 +14,7 @@ function alternatives(...blocks) {
 
 export default [
 puzzle('settled-manifest','The Broken Courier Fleet','Promises, Narrowing, Partial failure',
-  'Deliver numbered parcels concurrently. A negative weight rejects with its positive magnitude. Other weights resolve to double their value. Return [delivered weight, rejected weight, failed indices] in request order, even with mixed outcomes. Build the jobs before awaiting, then process each result by status. Accumulate nonnegative integer weights small enough for exact sums.',
+  'Deliver numbered parcels concurrently. A negative weight rejects with its positive magnitude. Other weights resolve to double their value. Return [delivered weight, rejected weight, failed indices] in request order, even with mixed outcomes. Build the jobs before awaiting, then process each result by status. Use signed integer inputs small enough for exact sums.',
   'Each settled result has a literal status that narrows its payload. The aggregate preserves input order regardless of completion order, so the loop index identifies the original parcel.',
   'O(n) work and space for n requests, including the jobs and their settled records.',
   `async function solve(weights: number[]): Promise<[number, number, number[]]> {
@@ -40,7 +40,7 @@ puzzle('settled-manifest','The Broken Courier Fleet','Promises, Narrowing, Parti
 }`, [[2,-3,0,-1],[],[-1],[-3,-5,1,8],[0,1,2],[5,-2,7,-9,3]].map(xs => [xs,[
     xs.reduce((s,x)=>s+2*Math.max(0,x),0), xs.reduce((s,x)=>s+Math.max(0,-x),0),
     xs.flatMap((x,i)=>x<0?[i]:[]),
-  ]]), swaps(10,7)),
+  ]]), alternatives([[0,1,2,3,4,5]], [[6,7,8],[6,8,7],[8,6,7]], [[9]])),
 
 puzzle('arrival-budget','The Bell Tower Watermark','Streaming, Event time, Boundaries',
   'Events arrive as [timestamp, signed value] in arbitrary order. Timestamps are nonnegative integer ticks. Track the largest timestamp seen, then subtract the allowed lag to form a watermark. Accept events exactly on or above it. Return [accepted total, rejected indices, final watermark], using null for an empty stream. Update the maximum before checking each event. Record rejection before skipping the addition. All arithmetic fits safe integers.',
@@ -65,13 +65,13 @@ puzzle('arrival-budget','The Bell Tower Watermark','Streaming, Event time, Bound
   return «[total,rejected,watermark]¦[total,rejected,peak]¦[total,rejected.slice(1),watermark]¦[total-rejected.length,rejected,watermark]»; ~ Report the final threshold even when the last event was discarded.
 }`, [
   [[2,[[7,3],[5,-1],[4,9],[6,2]]],[4,[2],5]],
-  [[1,[]],[0,[],null]],
+  [[1,[]],[0,[],null]], [[1,[[4,2],[10,3]]],[5,[],9]],
   [[4,[[0,3]]],[3,[],-4]],
   [[0,[[0,1],[0,3],[4,2],[1,5],[0,-1],[4,1]]],[7,[3,4],4]],
   [[2,[[10,-3],[1,4],[2,5],[9,2],[11,6],[8,3]]],[5,[1,2,5],9]],
 ], swaps(10,0)),
 puzzle('generic-ledger','The Typed Ledger','Generics, Indexed access, Joins',
-  'Build a reusable index for any row type T and chosen key K. Each bucket must retain every row in input order. Use it to return one list of signed amounts per requested guild, preserving repeated requests and returning an empty list for a missing guild. Build a fresh bucket only as needed and write it back after appending the row.',
+  'Build a reusable index for any row type T and chosen key K. Each bucket must retain every row in input order. Use it to return one list of signed amounts per requested guild, preserving repeated requests and returning an empty list for a missing guild. Build the index once before mapping requests. Build a fresh bucket only as needed and write it back after appending the row.',
   'K extends keyof T ties each lookup key to the chosen property. A Map handles arbitrary guild names, including names shared with built-in object properties. Arrays retain duplicate rows.',
   'Expected O(n + q + m) time and O(n + q + m) space for n rows, q requests and m returned amounts.',
   `function indexBy<T, K extends «keyof T¦@TS2536:string¦@TS2536:unknown¦@TS2345:never»>(rows: readonly T[], key: K) { ~ Only a property name of T is safe to read on every row.
@@ -200,7 +200,7 @@ puzzle('critical-forge','Critical Forge Schedule','Graphs, Dynamic programming, 
   [[[2,[]],[2,[]],[3,[]],[1,[0,1,2]]],[4,1]],
 ], swaps(10,3)),
 puzzle('customs-parser','Customs at the Unknown Gate','Unknown, Narrowing, Validation',
-  'Read an array of arbitrary JSON values. Keep only non-array objects with a string id that is nonempty after trimming, and an integer quantity from 0 through 99. Return [trimmed id, quantity] pairs in arrival order, retaining duplicates. Reject coercions. Check shape first, then validate the id before the quantity.',
+  'Read an array of arbitrary JSON values. Keep only non-array objects with a string id that is nonempty after trimming, and an integer quantity from 0 through 99. Return [trimmed id, quantity] pairs in arrival order, retaining duplicates. Reject coercions. Check shape before casting. Finish validating the id before reading the quantity.',
   'The input type forces a sequence of runtime checks. A record with unknown values permits field lookup while retaining the obligation to validate each field. JSON objects here have ordinary unmodified prototypes. The id and quantity names are absent from those prototypes.',
   'O(n + s) time for n records and s inspected string code units. The result and trimmed strings require O(n + s) space.',
   `function solve(items: unknown[]): [string,number][] {
