@@ -15,7 +15,10 @@ const notices = {
   'react-dom.txt':['react-dom/package.json', 'LICENSE'],
   'scheduler.txt':['scheduler/package.json', 'LICENSE'],
   'typescript.txt':['typescript/package.json', 'LICENSE.txt'],
+  'typescript-third-party.txt':['typescript/package.json', 'ThirdPartyNoticeText.txt'],
+  'vite.txt':['vite/package.json', 'LICENSE.md'],
   'quickjs.txt':['@jitl/quickjs-wasmfile-release-sync/package.json', 'LICENSE'],
+  'quickjs-provenance.json':['@jitl/quickjs-wasmfile-release-sync/package.json', 'PROVENANCE.json'],
   'quickjs-emscripten-core.txt':['quickjs-emscripten-core', '../LICENSE'],
 };
 
@@ -34,7 +37,8 @@ async function goFiles() {
   return ['manifest.json', compiler, linker, ...archives, 'LICENSE', 'PATENTS'].map(file => 'runtime/go/' + file);
 }
 
-export async function rustFiles(directory = rustPack, trusted = rustToolchain) {
+export async function rustFiles(directory = rustPack, trusted = rustToolchain, {withoutRust = false} = {}) {
+  if (withoutRust) return {files:[], integrity:{}};
   const root = resolve(directory instanceof URL ? fileURLToPath(directory) : directory);
   const manifestPath = join(root, 'manifest.json');
   const entry = await lstat(manifestPath).catch(error => {
@@ -115,7 +119,9 @@ export function mobileBuild() {
     async configResolved(config) {
       output = resolve(config.root, config.build.outDir);
       runtime = await goFiles();
-      rustRuntime = await rustFiles();
+      rustRuntime = await rustFiles(rustPack, rustToolchain, {
+        withoutRust:process.env.DUNGEONS_MOBILE_WITHOUT_RUST === '1',
+      });
     },
     resolveId(id) {
       if (['virtual:mobile-go-enabled', 'virtual:mobile-rust-enabled', 'virtual:mobile-rust-info'].includes(id)) return '\0' + id;
@@ -152,6 +158,7 @@ export function mobileBuild() {
       const licenseDirectory = join(output, 'licenses');
       await mkdir(licenseDirectory, {recursive:true});
       await copyFile(new URL('LICENSE', project), join(licenseDirectory, 'coding-dungeons.txt'));
+      await copyFile(new URL('vendor/quickjs/emscripten-notices.txt', project), join(licenseDirectory, 'emscripten.txt'));
       for (const [name, [dependency, license]] of Object.entries(dependencyNotices)) {
         const source = dirname(require.resolve(dependency));
         await copyFile(join(source, license), join(licenseDirectory, name));
@@ -161,7 +168,8 @@ export function mobileBuild() {
         .filter(entry => entry.isFile())
         .map(entry => relative(output, join(entry.parentPath, entry.name)).split(sep).join('/')).sort();
       const shellFiles = ['index.html', 'styles.css', ...mobileFiles, ...assets,
-        'licenses/coding-dungeons.txt', ...Object.keys(dependencyNotices).map(name => 'licenses/' + name)];
+        'licenses/coding-dungeons.txt', 'licenses/emscripten.txt',
+        ...Object.keys(dependencyNotices).map(name => 'licenses/' + name)];
       const worker = await readFile(new URL('src/mobile/service-worker.js', project), 'utf8');
       const worlds = await Promise.all(books.map(async (files, index) => [worldIds[index],
         await worldInventory(output, index + 1, files)]));

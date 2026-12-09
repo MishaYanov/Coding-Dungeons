@@ -15,6 +15,12 @@ Each world has 100 puzzles across five difficulties, from Easy to Legendary. Pic
 
 The panel at the bottom of the Rust GM tab searches selected Rust 1.99.1 standard library references locally. Try `Vec::retain` or ask how to remove empty strings from a vector. Looking up documentation keeps your Hard Mode clear eligible. Opening the full external documentation requires a connection.
 
+## Installation
+
+When a release includes installers, open **Assets** on GitHub. Windows uses the setup `.exe` and Android uses the `.apk`. GitHub also lists source archives for developers. Only install files from a source you trust.
+
+The Android edition without the experimental Rust compiler still supports all five books, both puzzle libraries, Rust reference lookup and drafts. It runs JavaScript, TypeScript and Go submissions. Rust Workbench tests and Rust goblin code grading require the private build. See [build instructions and distribution limits](../README.md#android-app).
+
 ## Saves and upgrades
 
 Back up your heroes before updating. Existing saves start with an empty puzzle history. New saves include puzzle drafts, hearts, purchased reviews and rewards. Keep the new backup separate if you may return to an older version.

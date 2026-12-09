@@ -1,0 +1,25 @@
+Coding Dungeons for Android
+
+The APK includes the following Apache License 2.0 libraries. The complete
+license is in assets/game/licenses/coding-dungeons.txt.
+
+Android Open Source Project contributors
+  AndroidX WebKit, annotations, experimental annotations, core, lifecycle,
+  architecture components, collections and versioned parcelables
+  https://android.googlesource.com/platform/frameworks/support/
+
+JetBrains and contributors
+  Kotlin standard library and JetBrains annotations
+  https://github.com/JetBrains/kotlin
+  https://github.com/JetBrains/java-annotations
+
+JSpecify contributors
+  JSpecify annotations
+  https://github.com/jspecify/jspecify
+
+Additional licenses and QuickJS build provenance are in assets/game/licenses/.
+Go and its vendored telemetry library use the license in
+assets/game/runtime/go/LICENSE. See also assets/game/runtime/go/PATENTS.
+The offline Rust API reference includes its MIT license from the Rust
+Project Contributors. Editions with an experimental Rust compiler carry
+additional notices in assets/game/runtime/rust/.

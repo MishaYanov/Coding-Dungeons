@@ -25,6 +25,14 @@ async function pack(t) {
   return {directory, manifest, save, read:() => rustFiles(directory, trusted)};
 }
 
+test('the public Android build excludes even a staged Rust pack and leaves it intact', async t => {
+  const {directory, read} = await pack(t);
+  const full = await read();
+  assert.ok(full.files.includes('runtime/rust/rustc.wasm'));
+  assert.deepEqual(await rustFiles(directory, rustToolchain, {withoutRust:true}), {files:[], integrity:{}});
+  assert.deepEqual(await read(), full);
+});
+
 test('mobile Rust remains disabled without a pack and a verified pack supplies pinned offline assets', async t => {
   const {directory, read} = await pack(t);
   assert.deepEqual(await rustFiles(join(directory, 'absent')), {files:[], integrity:{}});

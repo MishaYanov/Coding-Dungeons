@@ -124,7 +124,7 @@ async function createHero(page, world, name) {
   await menu.getByRole('button', {name:'Close campaign menu', exact:true}).click();
 }
 
-async function clearFirstBoss(t, page, world, runId) {
+async function checkFirstBoss(t, page, world, runId) {
   const started = performance.now();
   await createHero(page, world, `Android ${world.name} ${runId}`);
   const campaign = await readJson(world.id === 'rust' ? '../data/campaign.json'
@@ -135,10 +135,24 @@ async function clearFirstBoss(t, page, world, runId) {
   await number.press('Enter');
   await bookPage(page, bossPage);
   await page.getByRole('tab', {name:'GM', exact:true}).click();
-  await page.getByText(world.name + ' runner ready', {exact:true}).waitFor({timeout:60_000});
   const code = page.getByRole('textbox', {name:world.name + ' code', exact:true});
   const submit = page.getByRole('button', {name:'Submit solution', exact:true});
   await page.getByText('100 / 100 HP', {exact:true}).waitFor();
+  if (world.id === 'rust' && process.env.FERRUM_ANDROID_WITHOUT_RUST === '1') {
+    await page.getByText('Rust runner unavailable on mobile', {exact:true}).waitFor();
+    assert.equal(await submit.isDisabled(), true);
+    await code.fill(world.reference);
+    await page.getByRole('button', {name:'Save draft', exact:true}).click();
+    await page.getByText('Draft saved', {exact:true}).waitFor();
+    await page.reload();
+    await bookPage(page, bossPage);
+    await page.getByRole('tab', {name:'GM', exact:true}).click();
+    assert.equal(await code.inputValue(), world.reference);
+    await page.getByText('100 / 100 HP', {exact:true}).waitFor();
+    t.diagnostic('Rust grading is disabled and the draft survives reload.');
+    return;
+  }
+  await page.getByText(world.name + ' runner ready', {exact:true}).waitFor({timeout:60_000});
   if (world.rejectStarter) {
     assert.ok((await code.inputValue()).trim(), world.name + ' must provide an authored starter.');
     await submit.click();
@@ -347,7 +361,7 @@ test('the installed Android test APK bundles the C# book and saves code drafts o
   assert.equal(await page.getByRole('button', {name:'Run Examples', exact:true}).count(), 0);
 });
 
-test('the installed Android test APK grades the four executable worlds offline and confines its WebView', {
+test('the installed Android test APK checks offline grading, drafts and WebView confinement', {
   skip:!serial && 'Set FERRUM_ANDROID_EMULATOR and FERRUM_ADB after installing the debug APK.',
   timeout:240_000,
 }, async t => {
@@ -359,7 +373,7 @@ test('the installed Android test APK grades the four executable worlds offline a
   page.on('pageerror', error => errors.push(error.message));
   await checkPackagedQuickJS(t, page);
   const runId = Date.now().toString(36);
-  for (const world of worlds) await clearFirstBoss(t, page, world, runId);
+  for (const world of worlds) await checkFirstBoss(t, page, world, runId);
   context.off('request', onRequest);
   assert.deepEqual(errors, [], 'The packaged game must not emit uncaught page errors.');
   const http = requests.filter(url => /^https?:/.test(url)).map(url => new URL(url));

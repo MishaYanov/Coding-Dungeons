@@ -162,6 +162,8 @@ npm.cmd run android:build
 
 The command rebuilds the mobile assets, runs Android unit tests and lint, and creates `android/app/build/outputs/apk/release/app-release.apk`. Initial dependency and compiler downloads require Internet on the build machine. The local signing key lives outside the repository at `%LOCALAPPDATA%\CodingDungeonsBuild\android\local-release.p12`, with password metadata protected by Windows DPAPI for the current account. Preserve that signing identity for future updates; it is not a disposable build output. Install later versions over the existing app using the same key to retain saves.
 
+To build an APK without the experimental Rust compiler, stage Go and run `npm.cmd run android:build -- -WithoutRust`. This edition keeps all five books, all 200 puzzles, the Rust GM lookup and saved drafts. Rust Workbench tests and Rust goblin code grading require the private edition. Both variants use the same application ID, signing key and version. Label each APK when copying it out of the build directory and back up heroes before switching.
+
 For emulator tests, build and install the separate debug package, then run the actual WebView journeys:
 
 ```powershell
@@ -171,6 +173,8 @@ npm.cmd run android:build:test
 & $env:FERRUM_ADB -s $env:FERRUM_ANDROID_EMULATOR install -r android/app/build/outputs/apk/debug/app-debug.apk
 npm.cmd run test:android
 ```
+
+For the edition without Rust execution, pass `-- -WithoutRust` to `android:build:test` above. Set `$env:FERRUM_ANDROID_WITHOUT_RUST = '1'` before running `test:android` and clear it with `Remove-Item Env:FERRUM_ANDROID_WITHOUT_RUST` before testing the full edition.
 
 The test package is `com.codingdungeons.app.test`, separate from the normal app. Tests exercise the packaged worlds, correct and wrong submissions, HP, saved progress, and request boundaries. They stop only that test app and remove their own debugger forwarding port; they do not clear saves or use a host web server.
 
@@ -201,6 +205,8 @@ npm.cmd run desktop:make
 ```
 
 The release build requires a trusted Authenticode signing identity and access to an RFC 3161 timestamp server at build time. Set `FERRUM_WINDOWS_CERTIFICATE_THUMBPRINT` for a code-signing certificate in the current user's certificate store, or set `FERRUM_WINDOWS_CERTIFICATE_FILE` and, when needed, `FERRUM_WINDOWS_CERTIFICATE_PASSWORD` for an external PFX. Set `FERRUM_WINDOWS_SIGNTOOL` to the Windows SDK SignTool path if it is outside `PATH`. Keep signing credentials outside the project. For a private test build, set `FERRUM_ALLOW_UNSIGNED_INSTALLER=1` before running the maker. Its output is named `CodingDungeonsSetup-local.exe`. Installed copies use the bundled runtimes and work offline.
+
+Before distributing a Windows installer, review the outstanding updater licensing questions in [the Windows notices](desktop/THIRD-PARTY-NOTICES.txt). Signing verifies publisher identity and does not resolve those questions.
 
 Close the installed app and run `out\make\squirrel.windows\x64\CodingDungeonsSetup.exe`. Use a version higher than the installed one and keep the same app identity. The installer replaces the application files and uses the existing saves in `%APPDATA%\Coding Dungeons\state`. Build outputs and staged runtimes stay outside Git.
 
