@@ -18,6 +18,14 @@ The final gate retains the `verify` check name. It runs with `always()` so a fai
 
 Actions remain pinned to their reviewed commit hashes. Permissions remain `contents: read`, and checkout does not persist credentials. Multi-command PowerShell steps check native command exit codes before proceeding.
 
+## Build dependency checks
+
+The application job runs `npm audit --audit-level=high` against the entire lockfile, including build tools. Use `npm audit --omit=dev` to inspect the production dependency tree separately.
+
+Electron Rebuild 4.2.1 requests node-gyp 12, which uses the old streaming API in tar 7. The scoped override selects node-gyp 13.2.0 so both header installation paths work with patched tar 8. Revisit the override when updating Electron Rebuild. The desktop header test exercises a local archive and a streamed download from a loopback fixture.
+
+The current Windows installer toolchain still pulls in glob 7 through electron-winstaller. npm reports [one moderate advisory](https://github.com/advisories/GHSA-c6wh-w8c3-cv3g) against glob and its dependents. It concerns absolute ignore patterns in paths containing braces. The reviewed installer calls do not use that option. Keep installer builds on trusted inputs and revisit when the upstream tools migrate. A global glob override would break the callback API those tools expect.
+
 ## Local equivalents
 
 ```powershell

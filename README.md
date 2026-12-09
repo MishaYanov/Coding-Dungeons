@@ -56,7 +56,7 @@ Version 1.0.16 replaces the embedded QuickJS runtime used for JavaScript and Typ
 
 ## Browser development
 
-The browser and desktop builds share the React reader in `src/renderer`. Install Node.js 24 or newer, then run these commands from the project folder.
+The browser and desktop builds share the React reader in `src/renderer`. For development, use Node.js 24.15 or later in the 24.x line, or Node.js 26 or newer. The Windows build tools require one of those versions. Run these commands from the project folder.
 
 ```sh
 npm ci
