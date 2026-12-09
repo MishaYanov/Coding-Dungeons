@@ -99,6 +99,30 @@ test('mobile puzzles keep a fallen hero read-only and load pre-puzzle saves with
   assert.deepEqual((await restored.api(url, {hero})).puzzle, open.puzzle);
 });
 
+test('a complete mobile puzzle library restores with all rewards and purchases accounted for', async () => {
+  const {default:cards} = await import('../data/puzzles/typescript.mjs');
+  const engine = fixture({worldId:'typescript'});
+  const {hero} = await engine.api('/api/heroes', {method:'POST', body:{name:'Collector', oneLife:true}});
+  const post = (path, body) => engine.api(path, {method:'POST', hero, body:{...body, submissionId:crypto.randomUUID()}});
+  for (const card of cards) {
+    const url = '/api/puzzles/' + card.id;
+    const {puzzle} = await post(url + '/start', {
+      revision:card.revision, version:0, format:'order', stakes:'risk',
+    });
+    const picks = card.lines.filter(line => typeof line !== 'string')
+      .map(line => puzzle.run.pool.find(option => option.text === line.correct.trim()).id);
+    await post(url + '/submit', {revision:card.revision, version:puzzle.version, picks});
+  }
+  await post('/api/merchant/purchase', {itemId:'potion'});
+  const copy = fixture({worldId:'typescript'});
+  await copy.importBackup(await engine.exportBackup());
+  const {puzzles, merchant} = await copy.api('/api/puzzles', {hero});
+  assert.equal(puzzles.filter(item => item.status === 'completed').length, 100);
+  assert.equal(merchant.earned, 200);
+  assert.equal(merchant.balance, 199);
+  assert.equal((await copy.api('/api/progress', {hero})).combat.potions, 2);
+});
+
 test('mobile campaign exposes all World 1 pages and exercise metadata', async () => {
   const {api} = fixture();
   assert.deepEqual((await api('/api/worlds')).worlds.map(({id, number}) => [id, number]),

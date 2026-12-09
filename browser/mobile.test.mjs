@@ -165,7 +165,7 @@ async function findDiamond(page) {
 
 test('a phone reconstructs a puzzle offline across a reload with touch controls', {timeout:120_000}, async t => {
   const {default:catalog} = await import('../data/puzzles/typescript.mjs');
-  const puzzle = catalog.find(item => item.difficulty === 'easy');
+  const puzzle = catalog.find(item => item.difficulty === 'legendary');
   const lines = puzzle.lines.filter(line => typeof line !== 'string');
   const {page, context, origin} = await play(t);
   await page.goto(origin + '?world=typescript');
@@ -187,6 +187,7 @@ test('a phone reconstructs a puzzle offline across a reload with touch controls'
       .every(panel => panel.scrollWidth <= panel.clientWidth)));
 
   await open();
+  await dialog.getByLabel('Difficulty').selectOption('legendary');
   await button(puzzle.title).waitFor();
   await fits();
   await tap(button(puzzle.title));
