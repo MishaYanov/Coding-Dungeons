@@ -1047,10 +1047,34 @@ test('reconstruction supports dragging, keyboard moves, defeat review and a Prac
   await button('Start puzzle').click();
   const first = dialog.getByRole('button', {name:/^Position 1,/});
   await button(lines[0].correct.trim()).dragTo(first);
-  for (const line of lines.slice(1)) await button(line.correct.trim()).click();
+  await button('Position 1, ' + lines[0].correct.trim()).waitFor();
+  for (const line of lines.slice(1, -1)) await button(line.correct.trim()).click();
+
+  // Hold the final save open. Selecting a position now would race the editor's
+  // automatic advance when the saved draft arrives.
+  const saved = Promise.withResolvers();
+  const draftUrl = '**/api/puzzles/*/draft*';
+  await page.route(draftUrl, async route => {
+    await saved.promise;
+    await route.continue();
+  }, {times:1});
+  try {
+    await Promise.all([
+      page.waitForRequest(draftUrl),
+      button(lines.at(-1).correct.trim()).click(),
+    ]);
+    assert.ok(await first.isDisabled(), 'Positions must wait for the pending draft');
+  } finally {
+    saved.resolve();
+  }
+
+  const order = lines.map(line => line.correct.trim());
   for (const hearts of [2, 1, 0]) {
-    await dialog.getByRole('button', {name:hearts === 1 ? /^Position 2,/ : /^Position 1,/}).click();
-    await dialog.getByRole('button', {name:'Move down', exact:true}).press('Enter');
+    const index = hearts === 1 ? 1 : 0;
+    await button('Position ' + (index + 1) + ', ' + order[index]).click();
+    await button('Move down').press('Enter');
+    [order[index], order[index + 1]] = [order[index + 1], order[index]];
+    await button('Position ' + (index + 1) + ', ' + order[index]).waitFor();
     await button('Submit solution').click();
     await dialog.getByText(hearts + ' of 3 puzzle hearts', {exact:true}).waitFor();
   }

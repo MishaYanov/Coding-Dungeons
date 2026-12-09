@@ -36,7 +36,7 @@ function Program({ run, picks, wrong, editing }) {
       const current = slot === editing.active;
       return <button type="button" key={index} ref={current ? selected : null}
         aria-label={'Position ' + (slot + 1) + ', ' + (text || 'empty') + (flagged ? ', wrong line' : '')}
-        data-wrong={flagged} aria-pressed={current} onClick={() => editing.select(slot)}
+        data-wrong={flagged} aria-pressed={current} disabled={editing.disabled} onClick={() => editing.select(slot)}
         draggable={reorder && !!text && !editing.disabled}
         onDragStart={event => event.dataTransfer.setData(dragType, picks[slot])}
         onDragOver={event => {
