@@ -7,11 +7,14 @@ The workflow remains at `.github/workflows/verify.yml` and is displayed as **Bui
 | Application Tests | npm advisories; source app tests; browser reader/mobile journeys; lightweight Windows package smoke test; PDF, field-kit and text-edition checks; TypeScript and C# field-kit programs |
 | Rust Book Compatibility (1.99.1) | Baseline book examples, complete labs, expected compiler rejections, and authored Rust challenge suites |
 | Rust Book Compatibility (1.100.0) | The same checks on the newer supported host compiler |
-| verify | Fails unless both the application job and the complete Rust matrix succeed |
+| Coding Puzzle Validation | Checks both puzzle libraries, compiles solutions and alternatives, and reproduces the published counterexamples |
+| verify | Requires the application job, the complete Rust matrix and the puzzle job to succeed |
 
 The application job and Rust matrix run independently. `fail-fast: false` lets both compiler versions report results. The Rust job uses Python and Node standard libraries plus the selected Rust toolchain; it does not need npm or Python package installation.
 
-The final gate deliberately retains the old `verify` job/check name. It runs with `always()` so a failed, canceled, or skipped dependency cannot silently skip the gate. An existing branch rule requiring `verify` therefore continues to cover both test groups. This change does not edit repository branch-protection settings.
+The independent puzzle job runs the checked-in authoring fixtures with TypeScript and Rust. See [Coding Puzzles](CODING-PUZZLES.md) for how to add a question.
+
+The final gate retains the `verify` check name. It runs with `always()` so a failed, canceled, or skipped dependency cannot silently skip the gate. Existing branch rules requiring `verify` cover all three groups.
 
 Actions remain pinned to their reviewed commit hashes. Permissions remain `contents: read`, and checkout does not persist credentials. Multi-command PowerShell steps check native command exit codes before proceeding.
 
@@ -20,6 +23,7 @@ Actions remain pinned to their reviewed commit hashes. Permissions remain `conte
 ```powershell
 npm ci
 npm test
+npm run test:puzzles
 npm run test:browser
 rustup toolchain install 1.99.1 1.100.0 --profile minimal
 python work/scripts/check_book_toolchains.py
