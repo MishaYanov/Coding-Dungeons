@@ -88,17 +88,22 @@ async function request(path, { method = 'GET', hero, headers = {}, body, rawBody
   const payload = contentType?.includes('application/json')
     ? await response.json()
     : Buffer.from(await response.arrayBuffer());
-  assert.equal(response.status, status, `${method} ${path}: ${response.statusText}`);
-  if (status >= 400) assert.equal(typeof payload.error, 'string');
+  const expected = Array.isArray(status) ? status : [status];
+  assert.ok(expected.includes(response.status), `${method} ${path} returned ${response.status}, expected ${expected.join(' or ')}`);
+  if (response.status >= 400) assert.equal(typeof payload.error, 'string');
   return { payload, response };
 }
 
 test('coding puzzle API keeps choices private and settles competing diamond purchases once', async () => {
-  const headers={'X-Ferrum-World':'typescript'};
-  const {payload:{hero}}=await request('/api/heroes',{method:'POST',headers,body:{name:'Puzzle Courier'},status:201});
-  const get=async path=>(await request(path,{headers,hero})).payload;
-  const post=async (path,body)=>(await request(path,{method:'POST',headers,hero,body})).payload;
-  const {path}=await puzzleJourney(get,post);
+  const headers = {'X-Ferrum-World':'typescript'};
+  const {payload:{hero}} = await request('/api/heroes', {method:'POST', headers, body:{name:'Puzzle Courier'}, status:201});
+  const get = async path => (await request(path, {headers,hero})).payload;
+  const post = async (path,body) => {
+    const {payload,response} = await request(path, {method:'POST', headers, hero, body, status:[200,409]});
+    if (!response.ok) throw new Error(payload.error);
+    return payload;
+  };
+  const {path} = await puzzleJourney(get, post);
   assert.equal((await get('/api/progress')).merchant.balance,0);
   await request('/api/puzzles',{headers:{'X-Ferrum-World':'go'},hero,status:404});
   await request(path,{headers:{'X-Ferrum-World':'rust'},hero,status:404});
