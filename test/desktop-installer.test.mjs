@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import test from 'node:test';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import forgeConfig from '../desktop/forge.config.cjs';
 
 test('the desktop package copies only the application and excludes local credentials', () => {
@@ -32,7 +33,7 @@ async function isolatedForge(t, {local = true, debug = false} = {}) {
   t.after(() => rm(folder, {recursive: true, force: true}));
   const config = join(folder, 'desktop', 'forge.config.cjs');
   await Promise.all(['desktop', 'lib'].map(name => mkdir(join(folder, name))));
-  for (const path of ['desktop/forge.config.cjs', 'lib/standalone-runner.mjs', 'lib/standalone-runner-harness.mjs']) {
+  for (const path of ['desktop/forge.config.cjs', 'desktop/THIRD-PARTY-NOTICES.txt', 'lib/standalone-runner.mjs', 'lib/standalone-runner-harness.mjs']) {
     await copyFile(new URL(`../${path}`, import.meta.url), join(folder, path));
   }
   const configEnv = ['FERRUM_ALLOW_UNSIGNED_INSTALLER', 'FERRUM_WINDOWS_CERTIFICATE_FILE',
@@ -53,9 +54,33 @@ async function isolatedForge(t, {local = true, debug = false} = {}) {
   return {forge, runtime: join(folder, 'desktop', 'runtime')};
 }
 
+test('Windows packages include the current renderer, project, Rust reference and installer notices', async () => {
+  const root = fileURLToPath(new URL('../', import.meta.url));
+  const file = join(root, 'desktop', 'THIRD-PARTY-NOTICES.txt');
+  assert.ok(forgeConfig.packagerConfig.extraResource.includes(file));
+  assert.ok(forgeConfig.makers[0].config.additionalFiles.some(entry =>
+    entry.src === 'LICENSES.chromium.html' && entry.target === 'lib\\net45'));
+  const normalize = text => text.replace(/\r\n/g, '\n').trim();
+  const notices = normalize(await readFile(file, 'utf8'));
+  assert.ok(notices.includes(normalize(await readFile(join(root, 'LICENSE'), 'utf8'))));
+  const reference = JSON.parse(await readFile(join(root, 'data', 'rust-docs-reference.json'), 'utf8'));
+  assert.ok(notices.includes(normalize(reference.license)));
+  assert.ok(notices.includes(reference.sourceArchive));
+  for (const name of ['react', 'react-dom', 'scheduler', 'electron-winstaller', '@jitl/quickjs-wasmfile-release-sync']) {
+    const dir = join(root, 'node_modules', name);
+    const {version} = JSON.parse(await readFile(join(dir, 'package.json'), 'utf8'));
+    assert.ok(notices.includes(name + ' ' + version), name + ' version');
+    assert.ok(notices.includes(normalize(await readFile(join(dir, 'LICENSE'), 'utf8'))), name + ' license');
+  }
+  for (const attribution of ['2012 GitHub, Inc.', 'Marko \u017divanovc', 'Windows Template Library',
+    'Adam Hathcock', 'Microsoft.Web.Xdt 2.1.1', 'Common Public License Version 1.0']) {
+    assert.ok(notices.includes(attribution), attribution);
+  }
+});
+
 test('the lightweight package allows optional runtimes but the installer requires the full offline assets', async t => {
   const {forge, runtime} = await isolatedForge(t);
-  assert.deepEqual(forge.packagerConfig.extraResource, []);
+  assert.deepEqual(forge.packagerConfig.extraResource, [join(dirname(runtime), 'THIRD-PARTY-NOTICES.txt')]);
   await forge.hooks.prePackage();
   await assert.rejects(() => forge.hooks.preMake(), /offline runtime/i);
 
@@ -93,7 +118,31 @@ test('the maker rejects a setup stub that lost its offline payload', async (t) =
   await assert.rejects(() => forge.hooks.postMake(forge, [{maker:'squirrel', artifacts:[payload]}]), /offline payload/);
 
   await writeFile(setup, Buffer.alloc(4200));
-  assert.equal(await forge.hooks.postMake(forge, results), results);
+  await assert.rejects(() => forge.hooks.postMake(forge, results), /notices/i);
+});
+
+test('the maker checks the actual payload for missing or outdated notices before distribution', async t => {
+  const {forge, runtime} = await isolatedForge(t);
+  const folder = dirname(runtime);
+  const setup = join(folder, 'CodingDungeonsSetup-local.exe');
+  const payload = join(folder, 'CodingDungeons-1.0.0-full.nupkg');
+  const results = [{maker:'squirrel', artifacts:[setup, payload]}];
+  const root = join(folder, 'lib', 'net45');
+  const notices = join(root, 'resources', 'THIRD-PARTY-NOTICES.txt');
+  await mkdir(dirname(notices), {recursive:true});
+  await writeFile(setup, Buffer.alloc(256 * 1024));
+  await writeFile(join(root, 'LICENSE'), 'Electron');
+  await copyFile(join(folder, 'THIRD-PARTY-NOTICES.txt'), notices);
+  // Both BSD tar (Windows) and GNU tar can read this small archive without Squirrel.
+  const make = () => {
+    execFileSync('tar', ['-cf', payload, '-C', folder, 'lib'], {windowsHide:true});
+    return forge.hooks.postMake(forge, results);
+  };
+  await assert.rejects(make, /notices/i);
+  await writeFile(join(root, 'LICENSES.chromium.html'), '<html>Chromium</html>');
+  assert.equal(await make(), results);
+  await writeFile(notices, 'stale');
+  await assert.rejects(make, /notices/i);
 });
 
 test('the release maker requires a signing identity by default', async t => {
