@@ -8,7 +8,10 @@ const { promisify } = require('node:util');
 
 const run = promisify(execFile);
 const runtime = join(__dirname, 'runtime');
-const notices = join(__dirname, 'THIRD-PARTY-NOTICES.txt');
+const notices = [
+  join(__dirname, 'THIRD-PARTY-NOTICES.txt'),
+  join(__dirname, '..', 'vendor', 'quickjs', 'emscripten-notices.txt'),
+];
 const squirrelVendor = join(__dirname, '..', 'out', '.squirrel-vendor');
 const executableName = 'Coding Dungeons';
 // The official Windows release is available ahead of the npm wrapper.
@@ -98,13 +101,14 @@ async function verifyWindowsFile(file) {
 // Check the files Squirrel actually kept, including for a local unsigned build.
 async function verifyPackagedNotices(payload) {
   const directory = await mkdtemp(join(tmpdir(), 'coding-dungeons-notices-'));
-  const entries = ['LICENSE', 'LICENSES.chromium.html', 'resources/' + basename(notices)]
+  const entries = ['LICENSE', 'LICENSES.chromium.html', ...notices.map(file => 'resources/' + basename(file))]
     .map(name => 'lib/net45/' + name);
   try {
     await run('tar', ['-xf', payload, '-C', directory, ...entries], {windowsHide: true, timeout: 120_000});
-    const [electron, chromium, bundled] = await Promise.all(entries.map(name => readFile(join(directory, name))));
-    if (!electron.length || !chromium.length || !bundled.length || !bundled.equals(await readFile(notices))) {
-      throw new Error('Empty or outdated license file.');
+    const [electron, chromium, ...bundled] = await Promise.all(entries.map(name => readFile(join(directory, name))));
+    if (!electron.length || !chromium.length) throw new Error('Empty Electron or Chromium license file.');
+    for (const [index, copy] of bundled.entries()) {
+      if (!copy.length || !copy.equals(await readFile(notices[index]))) throw new Error('Empty or outdated license file.');
     }
   } catch (cause) {
     throw new Error('The Windows installer is missing required notices or contains outdated copies.', {cause});
@@ -271,7 +275,7 @@ module.exports = {
       cacheRoot: join(__dirname, '..', 'out', '.electron-cache'),
       checksums: {[`electron-v${desktopElectronVersion}-win32-x64.zip`]: desktopElectronZipSha256},
     },
-    extraResource: existsSync(runtime) ? [notices, runtime] : [notices],
+    extraResource: existsSync(runtime) ? [...notices, runtime] : notices,
     afterExtract: [async ({buildPath, platform}) => {
       if (platform !== 'win32') return;
       const {flipFuses, FuseVersion, FuseV1Options} = await import('@electron/fuses');

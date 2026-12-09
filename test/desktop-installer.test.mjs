@@ -32,8 +32,9 @@ async function isolatedForge(t, {local = true, debug = false} = {}) {
   const folder = await mkdtemp(join(tmpdir(), 'dungeons-installer-config-'));
   t.after(() => rm(folder, {recursive: true, force: true}));
   const config = join(folder, 'desktop', 'forge.config.cjs');
-  await Promise.all(['desktop', 'lib'].map(name => mkdir(join(folder, name))));
-  for (const path of ['desktop/forge.config.cjs', 'desktop/THIRD-PARTY-NOTICES.txt', 'lib/standalone-runner.mjs', 'lib/standalone-runner-harness.mjs']) {
+  await Promise.all(['desktop', 'lib', 'vendor/quickjs'].map(name => mkdir(join(folder, name), {recursive:true})));
+  for (const path of ['desktop/forge.config.cjs', 'desktop/THIRD-PARTY-NOTICES.txt',
+    'vendor/quickjs/emscripten-notices.txt', 'lib/standalone-runner.mjs', 'lib/standalone-runner-harness.mjs']) {
     await copyFile(new URL(`../${path}`, import.meta.url), join(folder, path));
   }
   const configEnv = ['FERRUM_ALLOW_UNSIGNED_INSTALLER', 'FERRUM_WINDOWS_CERTIFICATE_FILE',
@@ -58,6 +59,7 @@ test('Windows packages include the current renderer, project, Rust reference and
   const root = fileURLToPath(new URL('../', import.meta.url));
   const file = join(root, 'desktop', 'THIRD-PARTY-NOTICES.txt');
   assert.ok(forgeConfig.packagerConfig.extraResource.includes(file));
+  assert.ok(forgeConfig.packagerConfig.extraResource.includes(join(root, 'vendor', 'quickjs', 'emscripten-notices.txt')));
   assert.ok(forgeConfig.makers[0].config.additionalFiles.some(entry =>
     entry.src === 'LICENSES.chromium.html' && entry.target === 'lib\\net45'));
   const normalize = text => text.replace(/\r\n/g, '\n').trim();
@@ -72,7 +74,10 @@ test('Windows packages include the current renderer, project, Rust reference and
     assert.ok(notices.includes(name + ' ' + version), name + ' version');
     assert.ok(notices.includes(normalize(await readFile(join(dir, 'LICENSE'), 'utf8'))), name + ' license');
   }
-  for (const attribution of ['2012 GitHub, Inc.', 'Marko \u017divanovc', 'Windows Template Library',
+  const staging = await readFile(join(root, 'desktop', 'stage-gm-runtime.ps1'), 'utf8');
+  const llamaVersion = staging.match(/\$llamaVersion = '(b\d+)'/)[1];
+  assert.ok(notices.includes('llama.cpp ' + llamaVersion), 'review GM dependencies when upgrading llama.cpp');
+  for (const attribution of ['Niels Lohmann', 'yhirose', '2012 GitHub, Inc.', 'Marko \u017divanovc', 'Windows Template Library',
     'Adam Hathcock', 'Microsoft.Web.Xdt 2.1.1', 'Common Public License Version 1.0']) {
     assert.ok(notices.includes(attribution), attribution);
   }
@@ -80,7 +85,8 @@ test('Windows packages include the current renderer, project, Rust reference and
 
 test('the lightweight package allows optional runtimes but the installer requires the full offline assets', async t => {
   const {forge, runtime} = await isolatedForge(t);
-  assert.deepEqual(forge.packagerConfig.extraResource, [join(dirname(runtime), 'THIRD-PARTY-NOTICES.txt')]);
+  assert.deepEqual(forge.packagerConfig.extraResource, [join(dirname(runtime), 'THIRD-PARTY-NOTICES.txt'),
+    join(dirname(runtime), '../vendor/quickjs/emscripten-notices.txt')]);
   await forge.hooks.prePackage();
   await assert.rejects(() => forge.hooks.preMake(), /offline runtime/i);
 
@@ -140,6 +146,8 @@ test('the maker checks the actual payload for missing or outdated notices before
   };
   await assert.rejects(make, /notices/i);
   await writeFile(join(root, 'LICENSES.chromium.html'), '<html>Chromium</html>');
+  await assert.rejects(make, /notices/i);
+  await copyFile(join(folder, '../vendor/quickjs/emscripten-notices.txt'), join(root, 'resources/emscripten-notices.txt'));
   assert.equal(await make(), results);
   await writeFile(notices, 'stale');
   await assert.rejects(make, /notices/i);
