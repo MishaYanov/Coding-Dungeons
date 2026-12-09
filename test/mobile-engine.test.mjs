@@ -8,6 +8,7 @@ import { localCatalog } from '../lib/mobile/catalog.mjs';
 import { mobileReaderKey } from '../lib/mobile/input.mjs';
 import { createMobileRepository } from '../lib/mobile/repository.mjs';
 import { reviewWritten } from '../lib/mobile/written-review.mjs';
+import { puzzleJourney } from './fixtures/puzzle-journey.mjs';
 
 const identity = value => value;
 
@@ -56,6 +57,71 @@ function fixture(options = {}) {
   const storage = options.storage ?? memoryStorage();
   return {...createMobileEngine({repository, storage, grade, ...options}), calls, repository, storage};
 }
+
+test('mobile puzzle progress, paid reviews and the shared wallet survive a validated restore',async()=>{
+  const engine=fixture({worldId:'typescript'});
+  const {hero}=await engine.api('/api/heroes',{method:'POST',body:{name:'Pocket Puzzler',oneLife:true}});
+  const get=path=>engine.api(path,{hero});
+  const post=(path,body)=>engine.api(path,{method:'POST',hero,body});
+  const {path,nextPath}=await puzzleJourney(get,post);
+  assert.equal((await get('/api/progress')).combat.hp,100);
+  const backup=await engine.exportBackup();
+  const restored=fixture({worldId:'typescript'});
+  const forged=structuredClone(backup);
+  Object.values(forged.heroes[0].puzzles)[0].clear.reward=500;
+  await assert.rejects(restored.importBackup(forged));
+  await restored.importBackup(backup);
+  for(const url of [path,nextPath]) assert.deepEqual(await restored.api(url,{hero}),await get(url));
+  await assert.rejects(fixture().api('/api/puzzles',{hero}));
+});
+
+test('mobile puzzles keep a fallen hero read-only and load pre-puzzle saves with an empty library', async () => {
+  const engine = fixture({worldId:'rust'});
+  const create = name => engine.api('/api/heroes', {method:'POST', body:{name, oneLife:true}});
+  const {hero} = await create('Returning explorer');
+  const legacy = await engine.exportBackup();
+  delete legacy.heroes[0].puzzles;
+  const restored = fixture({worldId:'rust'});
+  await restored.importBackup(legacy);
+  const {puzzles} = await restored.api('/api/puzzles', {hero});
+  assert.ok(puzzles.every(item => item.status === 'new'));
+  const url = '/api/puzzles/' + puzzles[0].id;
+  const open = await restored.api(url + '/start', {method:'POST', hero, body:{
+    revision:puzzles[0].revision, version:0, submissionId:'open', format:'order', stakes:'risk',
+  }});
+  const {hero:other} = await restored.api('/api/heroes', {method:'POST', body:{name:'Another explorer'}});
+  assert.equal((await restored.api(url, {hero:other})).puzzle.run, null);
+  restored.repository.mutate(hero.id, record => { record.hp = 0; });
+  const picks = open.puzzle.run.pool.map(option => option.id);
+  await assert.rejects(restored.api(url + '/submit', {method:'POST', hero, body:{
+    revision:puzzles[0].revision, version:open.puzzle.version, submissionId:'submit', picks,
+  }}), /fallen/i);
+  assert.deepEqual((await restored.api(url, {hero})).puzzle, open.puzzle);
+});
+
+test('a complete mobile puzzle library restores with all rewards and purchases accounted for', async () => {
+  const {default:cards} = await import('../data/puzzles/typescript.mjs');
+  const engine = fixture({worldId:'typescript'});
+  const {hero} = await engine.api('/api/heroes', {method:'POST', body:{name:'Collector', oneLife:true}});
+  const post = (path, body) => engine.api(path, {method:'POST', hero, body:{...body, submissionId:crypto.randomUUID()}});
+  for (const card of cards) {
+    const url = '/api/puzzles/' + card.id;
+    const {puzzle} = await post(url + '/start', {
+      revision:card.revision, version:0, format:'order', stakes:'risk',
+    });
+    const picks = card.lines.filter(line => typeof line !== 'string')
+      .map(line => puzzle.run.pool.find(option => option.text === line.correct.trim()).id);
+    await post(url + '/submit', {revision:card.revision, version:puzzle.version, picks});
+  }
+  await post('/api/merchant/purchase', {itemId:'potion'});
+  const copy = fixture({worldId:'typescript'});
+  await copy.importBackup(await engine.exportBackup());
+  const {puzzles, merchant} = await copy.api('/api/puzzles', {hero});
+  assert.equal(puzzles.filter(item => item.status === 'completed').length, 100);
+  assert.equal(merchant.earned, 200);
+  assert.equal(merchant.balance, 199);
+  assert.equal((await copy.api('/api/progress', {hero})).combat.potions, 2);
+});
 
 test('mobile campaign exposes all World 1 pages and exercise metadata', async () => {
   const {api} = fixture();

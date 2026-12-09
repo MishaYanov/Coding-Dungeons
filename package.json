@@ -17,6 +17,7 @@
   "scripts": {
     "start": "npm run desktop:bundle && node --env-file-if-exists=.env server.mjs",
     "test": "npm run desktop:bundle && node --test \"test/*.test.mjs\"",
+    "test:puzzles": "node --test test/puzzles.test.mjs test/puzzle-library.test.mjs && node work/scripts/validate-typescript-puzzles.mjs && node work/scripts/validate-rust-puzzles.mjs",
     "test:browser": "npm run desktop:bundle && node --test browser/reader.test.mjs",
     "test:desktop": "node --test browser/desktop.test.mjs",
     "test:desktop:production": "node browser/desktop-production-smoke.mjs",
@@ -46,9 +47,8 @@
     "@electron/packager": {
       "extract-zip": "npm:@electron-internal/extract-zip@1.0.8"
     },
-    "@electron/asar@4.3.1": {
-      "glob": "14.0.4",
-      "minimatch": "11.0.5"
+    "@electron/rebuild@4.2.1": {
+      "node-gyp": "13.2.0"
     }
   },
   "devDependencies": {

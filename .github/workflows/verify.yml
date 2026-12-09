@@ -104,21 +104,38 @@ jobs:
       - name: Test book examples, labs, and game challenge suites
         run: python work/scripts/check_book_toolchains.py "${{ matrix.toolchain }}"
 
-  # Retain the existing required check name while gating both testing jobs.
+  coding_puzzles:
+    name: Coding Puzzle Validation
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - run: rustup show
+      - name: Check puzzle rules, solutions, alternate orders and counterexamples
+        run: npm run test:puzzles
+
+  # Keep the existing required check name for branch protection.
   verify:
-    needs: [application, rust_book]
+    needs: [application, rust_book, coding_puzzles]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - name: Require both test jobs to pass
+      - name: Require all test jobs to pass
         shell: bash
         env:
           APPLICATION_RESULT: ${{ needs.application.result }}
           RUST_BOOK_RESULT: ${{ needs.rust_book.result }}
+          PUZZLE_RESULT: ${{ needs.coding_puzzles.result }}
         run: |
-          if [[ "$APPLICATION_RESULT" != "success" || "$RUST_BOOK_RESULT" != "success" ]]; then
-            printf 'Application tests: %s; Rust book compatibility: %s\n' "$APPLICATION_RESULT" "$RUST_BOOK_RESULT"
+          printf 'Application %s, Rust book %s, puzzles %s\n' "$APPLICATION_RESULT" "$RUST_BOOK_RESULT" "$PUZZLE_RESULT"
+          if [[ "$APPLICATION_RESULT" != "success" || "$RUST_BOOK_RESULT" != "success" || "$PUZZLE_RESULT" != "success" ]]; then
             exit 1
           fi
-          printf 'Application tests and Rust book compatibility passed.\n'

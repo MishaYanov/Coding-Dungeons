@@ -1,5 +1,8 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { characterProgress, SKILL_LEVEL_CAP } from '../../public/progression.mjs';
+import { supportsPuzzles } from '../../lib/puzzles.mjs';
+import { Modal } from './modal.jsx';
+import { PuzzleBoard, PuzzleProgress } from './puzzles.jsx';
 
 const mobile = import.meta.env.MODE === 'mobile';
 const pathTopics = new Map([
@@ -26,31 +29,6 @@ function pageNumber(value) {
 
 function questPage(campaign, quest, level) {
   return pageNumber(quest?.page ?? quest?.startPage ?? campaign.levelPages?.[level]);
-}
-
-function Modal({ id, title, caption, className, description, closeLabel, closeId, close, blocked, emblem, children }) {
-  const ref = useRef(null);
-  const titleId = id + '-title';
-  useLayoutEffect(() => {
-    const dialog = ref.current;
-    dialog.showModal();
-    return () => dialog.close();
-  }, []);
-  const heading = <div><p className="eyebrow">{caption}</p><h2 id={titleId}>{title}</h2></div>;
-  return (
-    <dialog ref={ref} id={id + '-dialog'} className={className} aria-labelledby={titleId} aria-describedby={description}
-      onCancel={(event) => {
-        event.preventDefault();
-        if (!blocked) close?.();
-      }}>
-      <div className={'dialog-header' + (emblem ? ' hero-header' : '')}>
-        {emblem ? <div className="guide-identity"><span className="hero-emblem" aria-hidden="true">F</span>{heading}</div> : heading}
-        {close && <button type="button" id={closeId} className="icon-button close-button" aria-label={closeLabel}
-          disabled={blocked} onClick={close}>×</button>}
-      </div>
-      {children}
-    </dialog>
-  );
 }
 
 function PathOptions({ paths, firstLabel }) {
@@ -481,7 +459,7 @@ function CharacterSheet({ game, actions }) {
           <ProgressMeter value={xp} total={xpMax} label="World experience" />
           <div className="sheet-milestones">
             <p>World: {progress.completed} of {progress.total} levels complete</p>
-            <p id="diamond-total">Diamonds collected · {game.diamond?.diamonds ?? 0}</p>
+            <p id="diamond-total">Diamonds collected · {merchant?.earned ?? game.diamond?.diamonds ?? 0}</p>
             {merchant && <p>Diamonds to spend · {merchant.balance}</p>}
             {merchant?.equipped.title === 'gemkeeper' && <p className="hero-title">Gemkeeper</p>}
             {merchant?.equipped.skin === 'emerald-cloak' && <p>Skin · Emerald Cloak</p>}
@@ -493,6 +471,7 @@ function CharacterSheet({ game, actions }) {
         </div>
         {game.progressError && <p className="muted">{game.progressError}</p>}
         <div className="stat-grid">{stats.map(([count, label]) => <div className="stat-tile" key={label}><strong>{count}</strong><span>{label}</span></div>)}</div>
+        {supportsPuzzles(world.id) && <PuzzleProgress actions={actions} />}
         <h3 className="log-content-heading">Skill levels</h3>
         <ul className="sheet-skills">{skills.map((skill) => <li className="sheet-skill" key={skill.name}>
           <div className="sheet-line"><strong>{skill.name}</strong><span className="sheet-rank">Level {skill.level} / {SKILL_LEVEL_CAP}</span></div>
@@ -570,6 +549,22 @@ function TrialForm({ trial, combat, actions }) {
   );
 }
 
+function Challenges({ game, actions }) {
+  return <Modal id="challenges" title="Challenges" caption={game.world.name.toUpperCase()} className="drawer"
+    closeLabel="Close challenges" close={actions.closeDialog}>
+    <div className="dialog-content challenge-menu">
+      <button type="button" aria-label="Trials" onClick={() => actions.openDialog('trial')}>
+        <strong>Trials</strong>
+        <span>Answer the GM’s questions to earn a trial clear.</span>
+      </button>
+      <button type="button" aria-label="Coding Puzzles" onClick={() => actions.openDialog('puzzles')}>
+        <strong>Coding Puzzles</strong>
+        <span>Build a solution line by line or put shuffled code in order. Earn diamonds for each first clear.</span>
+      </button>
+    </div>
+  </Modal>;
+}
+
 function TrialBoard({ game, actions }) {
   const { hero, combat, combatNotice, potionBusy } = game;
   const [trials, setTrials] = useState(null);
@@ -595,6 +590,8 @@ function TrialBoard({ game, actions }) {
   return (
     <Modal id="trial" title="Trials" caption="FERRUM CHALLENGES" className="drawer" closeLabel="Close trials" close={actions.closeDialog}>
       <div className="dialog-content">
+        {supportsPuzzles(game.world.id) && <button type="button" className="button button-quiet challenge-back"
+          onClick={() => actions.openDialog('challenges')}>Back to challenges</button>}
         {combat?.oneLife && <div className="trial-survival" id="trial-survival">
           <p id="trial-health" role="status">{health}</p>
           <button type="button" id="trial-potion" className="button button-quiet" title="Restore up to 20 HP"
@@ -662,7 +659,9 @@ function Merchant({ game, actions }) {
           <strong>{merchant.balance} {merchant.balance === 1 ? 'diamond' : 'diamonds'} available</strong>
           {combat?.oneLife && <span>{combat.potions} {combat.potions === 1 ? 'potion' : 'potions'} in your pack</span>}
         </div>
-        {!merchant.earned && <p className="muted">Defeat the Diamond Goblin in this world to earn your diamonds.</p>}
+        {!merchant.earned && <p className="muted">{supportsPuzzles(game.world.id)
+          ? 'Earn diamonds by solving Coding Puzzles or defeating the Diamond Goblin in this world.'
+          : 'Defeat the Diamond Goblin in this world to earn your diamonds.'}</p>}
         <ul className="merchant-items">
           {merchant.items.map(item => <li key={item.id} className="field-card merchant-item">
             <div><h3>{item.name}</h3><p className="muted">{item.description}</p></div>
@@ -710,6 +709,8 @@ export function Dialogs({ game, actions, mobileControls }) {
     case 'map': return <WorldMap game={game} actions={actions} />;
     case 'profile': return <HeroProfile game={game} actions={actions} />;
     case 'log': return <CharacterSheet game={game} actions={actions} />;
+    case 'challenges': return supportsPuzzles(game.world.id) && <Challenges game={game} actions={actions} />;
+    case 'puzzles': return supportsPuzzles(game.world.id) && <PuzzleBoard key={game.hero.id} game={game} actions={actions} />;
     case 'trial': return <TrialBoard game={game} actions={actions} />;
     case 'merchant': return <Merchant key={game.hero.id} game={game} actions={actions} />;
     default: return null;

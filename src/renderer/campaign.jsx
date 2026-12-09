@@ -4,11 +4,17 @@ import { Dialogs } from './dialogs.jsx';
 import { Guide } from './guide.jsx';
 import { DiamondEncounter, DiamondGem, SpecialEncounter, diamondPosition } from './encounters.jsx';
 import { TextReader } from './text-reader.jsx';
+import { supportsPuzzles } from '../../lib/puzzles.mjs';
 
 const model = createGame();
 const { actions } = model;
 const mobile = import.meta.env.MODE === 'mobile';
 const phoneLayout = '(max-width: 800px)';
+const RustReferencePanel = React.lazy(() => import('./rust-reference.jsx').catch(() => ({
+  default: () => <section className="rust-reference" aria-label="Rust documentation">
+    <p className="fine-print" role="status">The offline Rust reference could not load. Save your draft and reopen the reader to try again.</p>
+  </section>,
+})));
 
 function subscribeToPhoneLayout(notify) {
   const query = window.matchMedia(phoneLayout);
@@ -16,7 +22,8 @@ function subscribeToPhoneLayout(notify) {
   return () => query.removeEventListener('change', notify);
 }
 
-function CampaignActions({ profile, merchant, onSelect, compact }) {
+function CampaignActions({ world, profile, merchant, onSelect, compact }) {
+  const challenges = supportsPuzzles(world?.id);
   return <>
     <button className="nav-button" id="open-worlds" type="button" onClick={() => onSelect('world')}>
       {compact ? 'Change world' : 'Worlds'}
@@ -25,7 +32,8 @@ function CampaignActions({ profile, merchant, onSelect, compact }) {
       <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6Zm6-3v15m6-12v15" strokeLinejoin="round" /></svg>
       <span>World map</span>
     </button>
-    <button className="nav-button" id="open-trials" type="button" aria-haspopup="dialog" onClick={() => onSelect('trial')}>Trials</button>
+    <button className="nav-button" id="open-trials" type="button" aria-haspopup="dialog"
+      onClick={() => onSelect(challenges ? 'challenges' : 'trial')}>{challenges ? 'Challenges' : 'Trials'}</button>
     <button className="nav-button" id="open-merchant" type="button" aria-haspopup="dialog" onClick={() => onSelect('merchant')}>Merchant</button>
     <button className="nav-button" id="open-log" type="button" onClick={() => onSelect('log')}>
       <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v16H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm-2 15a2 2 0 0 1 2-2h13M8 7h7m-7 4h7" strokeLinecap="round" strokeLinejoin="round" /></svg>
@@ -99,7 +107,7 @@ function CampaignHeader({ game, compact, tabs, mobileControls: MobileControls, o
                 onClick={closeDrawer}>×</button>
             </header>
             <div className="dialog-content campaign-drawer-content">
-              <CampaignActions profile={profile} merchant={game.merchant} onSelect={selectDialog} compact />
+              <CampaignActions world={world} profile={profile} merchant={game.merchant} onSelect={selectDialog} compact />
               {game.hero && <ReaderModeButton textMode={textMode} onClick={() => {
                 closeDrawer();
                 toggleText();
@@ -112,7 +120,7 @@ function CampaignHeader({ game, compact, tabs, mobileControls: MobileControls, o
             </div>
           </dialog>
       </nav> : <nav className="app-nav" aria-label="Campaign">
-        <CampaignActions profile={profile} merchant={game.merchant} onSelect={actions.openDialog} />
+        <CampaignActions world={world} profile={profile} merchant={game.merchant} onSelect={actions.openDialog} />
       </nav>}
     </header>
   );
@@ -345,6 +353,11 @@ function GameMaster({ game, compact, hidden, panelRef }) {
       </header>
       <CombatStatus game={game} />
       <Guide game={game} actions={actions} SpecialEncounter={SpecialEncounter} DiamondEncounter={DiamondEncounter} />
+      {world?.id === 'rust' && hero && <React.Suspense key={hero.id ?? hero} fallback={
+        <p className="rust-reference fine-print" role="status">Opening the offline Rust reference…</p>
+      }>
+        <RustReferencePanel compact={compact} />
+      </React.Suspense>}
     </section>
   );
 }
@@ -401,7 +414,7 @@ export function CampaignReader({ mobileControls: MobileControls }) {
       if (!page || loading || switchingHero || dialog || event.defaultPrevented || event.isComposing || event.keyCode === 229
         || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.target.isContentEditable
         || document.querySelector('.campaign-drawer[open]')
-        || event.target.closest?.('input, textarea, select, [role=textbox], [role=combobox], [role=radio], [role=slider]')) return;
+        || event.target.closest?.('.rust-reference, input, textarea, select, [role=textbox], [role=combobox], [role=radio], [role=slider]')) return;
       const key = !event.code || event.code === 'Unidentified' ? event.key.toLowerCase() : '';
       const direction = event.key === 'ArrowLeft' || event.code === 'KeyA' || key === 'a' ? -1
         : event.key === 'ArrowRight' || event.code === 'KeyD' || key === 'd' ? 1 : 0;

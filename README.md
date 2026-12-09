@@ -6,6 +6,8 @@ Open **Code Workbench** on a graded challenge. Run Examples to practice, then Su
 
 In a code editor, **Tab** inserts four spaces. Press **Escape**, then **Tab** to move focus forward. On selected Guided challenges, **Show code suggestion** offers an authored snippet you can apply or undo.
 
+In **World 4 · Rust**, open **Ask the Rust GM** at the bottom of the GM tab. Try “How do I remove empty strings from my vector?” or enter a method name such as `Vec::retain`. Choose **Open offline docs** for the signature, ownership behavior, and an excerpt from the Rust 1.99.1 standard library. The panel searches selected references locally, including in Hard Mode. Looking up an API keeps your unaided clear eligible. For APIs outside the selection, you can open the full Rust standard library in your browser. [Reference coverage and sources](docs/RUST-GM-REFERENCE.md)
+
 The World Map also links to special encounters. Break the Ironbound Scarab's three locks in Rust Level 3, or diagnose, reproduce, and repair a stale-request bug in JavaScript Level 12. Each step is saved for your hero.
 
 Rust Level 28 and Go Level 14 include **The Runaway Dispatch**, a microservice incident and refactoring story. Repair the service's concurrency controls, idempotency records, retry policy, and shutdown behavior through ordered design decisions and tested code changes. Use the World Map to open the quest. Examples are practice, full suite passes advance the repair, and finishing the story earns one potion for a One Life hero. Progress and rewards are saved independently of the core book's Forge checkpoints.
@@ -16,7 +18,9 @@ Watch the book for a hidden diamond. It can turn up on any kind of page. Click i
 
 Visit the **Merchant** from the campaign menu or the goblin victory screen. Healing potions for One Life heroes, the Emerald Cloak skin, and the Gemkeeper title each cost one diamond. Buy a Vault Key for two diamonds to open your world's optional two-question challenge. Vault attempts cost no HP and can be retried. Your balance, equipped cosmetics, and vault clear are saved separately for each hero and world.
 
-Choose **One Life** when creating a hero to start with 100 HP and one healing potion. A wrong multiple-choice answer, failed trial, or rejected full code submission costs 5 HP. Written GM reviews, practice runs, saved drafts, and runner outages are safe. Open **Trials** to attempt your world's two-question challenge. The first trial clear, Forge clear, or special encounter win earns a potion. Each potion restores up to 20 HP. A hero who reaches zero HP can still read and save drafts. Create or load another hero to submit again.
+In **World 2 TypeScript** and **World 4 Rust**, open **Challenges → Coding Puzzles**. Each world has 100 puzzles from Easy through Legendary. Choose one of four similar lines at each step or reconstruct the program from shuffled lines. You can change your choices freely until you submit. A diamond buys a review of the wrong positions in your last failed submission. Solving unlocks the full explanation and both replay formats. [Puzzle rules and authoring guide](docs/CODING-PUZZLES.md)
+
+Choose **One Life** when creating a hero to start with 100 HP and one healing potion. A wrong multiple-choice answer, failed trial, or rejected full Workbench submission costs 5 HP. Written GM reviews, practice runs, saved drafts, and runner outages are safe. Coding Puzzles have separate hearts and never damage campaign HP. Open **Trials** (under **Challenges** in TypeScript and Rust) to attempt your world's two-question challenge. The first trial clear, Forge clear, or special encounter win earns a potion. Each potion restores up to 20 HP. A hero who reaches zero HP can still read and save drafts. Create or load another hero to submit again.
 
 | World | Levels | What you practice |
 | --- | ---: | --- |
@@ -52,7 +56,7 @@ Version 1.0.16 replaces the embedded QuickJS runtime used for JavaScript and Typ
 
 ## Browser development
 
-The browser and desktop builds share the React reader in `src/renderer`. Install Node.js 24 or newer, then run these commands from the project folder.
+The browser and desktop builds share the React reader in `src/renderer`. For development, use Node.js 24.15 or later in the 24.x line, or Node.js 26 or newer. The Windows build tools require one of those versions. Run these commands from the project folder.
 
 ```sh
 npm ci
@@ -77,6 +81,10 @@ npm run test:book
 The book test uses the pinned Rust toolchain, Python 3, and a host linker. Go reference checks use Go 1.27.4. See the [standalone app PRD](docs/CODING-DUNGEONS-PRD.md) for the release test matrix.
 
 The GitHub Actions **Build & Test** workflow runs on pushes to `main` and `release/**`, on pull requests, and through manual dispatch. **Application Tests** checks advisories, app/browser behavior, a lightweight Windows package, and book assets. **Rust Book Compatibility** checks the examples, labs, and challenge suites independently on Rust 1.99.1 and 1.100.0. The existing `verify` check now requires both jobs to pass. See [CI jobs and required checks](docs/CI.md).
+
+### Project agent kit
+
+The [agent kit](agent-kit/README.md) contains reusable project skills, eight agent role briefs, a repository map, and a validation matrix. Start with its catalog and assign only the roles needed for the task. Run `node agent-kit/scripts/validate.mjs` to check its structure and links. The kit is stored in the repository; it does not change global agent configuration.
 
 ### Mobile edition
 

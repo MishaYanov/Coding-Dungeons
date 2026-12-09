@@ -163,6 +163,51 @@ async function findDiamond(page) {
   await page.getByRole('heading', {name:goblinName}).waitFor();
 }
 
+test('a phone reconstructs a puzzle offline across a reload with touch controls', {timeout:120_000}, async t => {
+  const {default:catalog} = await import('../data/puzzles/typescript.mjs');
+  const puzzle = catalog.find(item => item.difficulty === 'legendary');
+  const lines = puzzle.lines.filter(line => typeof line !== 'string');
+  const {page, context, origin} = await play(t);
+  await page.goto(origin + '?world=typescript');
+  await tap(page.getByRole('button', {name:'Download World 2', exact:true}));
+  await page.getByText('World 2 ready offline', {exact:true}).waitFor({timeout:90_000});
+  await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+  await context.setOffline(true);
+  await hero(page, 'Pocket Assembler');
+  await bookPage(page, 1);
+  const button = name => page.getByRole('button', {name, exact:true});
+  const dialog = page.getByRole('dialog', {name:'Coding Puzzles', exact:true});
+  const open = async () => {
+    await tap(button('More options'));
+    await tap(button('Challenges'));
+    await tap(button('Coding Puzzles'));
+  };
+  const fits = async () => assert.ok(await dialog.evaluate(node =>
+    [node, ...node.querySelectorAll('.dialog-content, .puzzle-controls, .puzzle-program')]
+      .every(panel => panel.scrollWidth <= panel.clientWidth)));
+
+  await open();
+  await dialog.getByLabel('Difficulty').selectOption('legendary');
+  await button(puzzle.title).waitFor();
+  await fits();
+  await tap(button(puzzle.title));
+  await tap(dialog.getByLabel('Reconstruct the Code', {exact:true}));
+  await tap(button('Start puzzle'));
+  await tap(button(lines[0].correct.trim()));
+  await dialog.getByText('1 / ' + lines.length + ' placed', {exact:true}).waitFor();
+  await fits();
+  await page.reload();
+  await bookPage(page, 1);
+  await open();
+  await dialog.getByRole('combobox', {name:'Resume'}).selectOption(puzzle.id);
+  await dialog.getByText('1 / ' + lines.length + ' placed', {exact:true}).waitFor();
+  for (const line of lines.slice(1)) await tap(button(line.correct.trim()));
+  await tap(button('Submit solution'));
+  await dialog.getByRole('heading', {name:'Solution walkthrough'}).waitFor();
+  await dialog.getByText('1 diamond available', {exact:true}).waitFor();
+  await fits();
+});
+
 test('a phone downloads World 1, grades fights offline, and preserves hero state and drafts', {timeout:120_000}, async t => {
   const {page, context, origin} = await play(t);
   const download = page.getByRole('button', {name:'Download World 1', exact:true});
@@ -396,6 +441,30 @@ test('mobile worlds keep their own saves, offline books, and code grading capabi
     await tap(gm);
     const code = page.getByRole('textbox', {name:language + ' code', exact:true});
     const submit = page.getByRole('button', {name:'Submit solution', exact:true});
+    const reference = page.getByRole('button', {name:'Ask the Rust GM', exact:true});
+    if (world === 'rust') {
+      assert.equal(await reference.getAttribute('aria-expanded'), 'false');
+      await tap(reference);
+      const query = page.getByRole('searchbox', {name:'Rust documentation question'});
+      await query.fill('Vec::retain');
+      await query.press('Enter');
+      const card = page.getByRole('article').filter({has:page.getByRole('heading', {name:'Vec::retain', exact:true})});
+      await tap(card.getByText('Open offline docs', {exact:true}));
+      assert.match(await card.innerText(), /&mut self/);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+      const controls = page.getByRole('navigation', {name:'Book pages'});
+      const pager = await controls.boundingBox();
+      const panel = await page.getByRole('region', {name:'Ask the Rust GM', exact:true}).boundingBox();
+      assert.ok(panel && pager && panel.y + panel.height <= pager.y + 1);
+      assert.ok(await controls.evaluate(element => {
+        const rect = element.getBoundingClientRect();
+        return element.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+      }));
+      await tap(reference);
+      assert.equal(await query.isVisible(), false);
+    } else {
+      assert.equal(await reference.count(), 0);
+    }
     if (world === 'rust' && rustBundled) {
       await page.getByText('Rust runner ready', {exact:true}).waitFor();
       assert.match(await page.locator('#runner-status').getAttribute('title'), /Experimental Rust/);

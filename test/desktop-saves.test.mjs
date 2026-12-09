@@ -8,6 +8,7 @@ import test from 'node:test';
 import { openReaderStorage } from '../desktop/reader-storage.mjs';
 import { exportSaves, importSaves } from '../desktop/save-transfer.mjs';
 import { openStore } from '../lib/store.mjs';
+import { puzzleRoute } from '../lib/puzzle-catalog.mjs';
 import { emptyMerchant, equipMerchant, purchaseMerchant, submitMerchantChallenge } from '../lib/merchant.mjs';
 
 const rustName = 'ferrum.sqlite';
@@ -101,6 +102,56 @@ test('desktop saves back up and restore a C# hero and their notebook without cha
   const store = await openStore({file:join(destination, csharpName)});
   try { assert.equal(store.response(csharpHero, 4, 'boss-1').value, 'Console.WriteLine("Lantern");'); }
   finally { store.close(); }
+});
+
+test('desktop transfers a paid puzzle review and wallet, rejects forged or misplaced saves, and deletes them with the hero', async t => {
+  const {source, destination, seed} = await directories(t);
+  const store = await seed(rustName, 'Rhea', rustHero);
+  const list = await puzzleRoute('rust', '/api/puzzles', 'GET');
+  const [first, second] = list.catalog.values();
+  async function act(item, action, args) {
+    const path = '/api/puzzles/' + item.id;
+    const {puzzle} = store.puzzles(rustHero, 'rust', await puzzleRoute('rust', path, 'GET'));
+    const route = await puzzleRoute('rust', path + '/' + action, 'POST');
+    return store.puzzles(rustHero, 'rust', route, {
+      submissionId:randomUUID(), revision:item.revision, version:puzzle.version, ...args,
+    });
+  }
+  const start = {format:'order', stakes:'risk'};
+  const {puzzle} = await act(first, 'start', start);
+  const picks = first.lines.filter(line => typeof line !== 'string')
+    .map(line => puzzle.run.pool.find(option => option.text === line.correct.trim()).id);
+  await act(first, 'submit', {picks});
+  await act(first, 'start', {...start, stakes:'practice'});
+  const {puzzle:next} = await act(second, 'start', start);
+  await act(second, 'submit', {picks:next.run.pool.map(option => option.id)});
+  await act(second, 'hint', {attempt:1});
+  store.settleMerchant(rustHero, {id:'title', fingerprint:'title'},
+    (state, context) => purchaseMerchant(state, 'gemkeeper', context));
+  const detail = await puzzleRoute('rust', '/api/puzzles/' + second.id, 'GET');
+  const before = store.puzzles(rustHero, 'rust', detail);
+  assert.equal(before.merchant.balance, 0);
+  assert.ok(before.puzzle.run.last.wrong.length);
+
+  const invalid = await exportSaves(source, destination);
+  const file = join(invalid.directory, rustName);
+  execute(file, "DELETE FROM coding_puzzles WHERE json_extract(state, '$.clear.reward') = 2");
+  execute(file, 'DELETE FROM hero_merchant');
+  await assert.rejects(importSaves(invalid.directory, destination), /coding_puzzles\.state/);
+  execute(file, "UPDATE coding_puzzles SET puzzle_id = 'foreign-puzzle'");
+  await assert.rejects(importSaves(invalid.directory, destination), /coding_puzzles\.state/);
+
+  const snapshot = await exportSaves(source, destination);
+  await importSaves(snapshot.directory, destination);
+  const loaded = await openStore({file:join(destination, rustName)});
+  try {
+    assert.deepEqual(loaded.puzzles(rustHero, 'rust', detail), before);
+    loaded.deleteHero(rustHero);
+    loaded.createHero({id:rustHero, name:'Another explorer'});
+    const clean = loaded.puzzles(rustHero, 'rust', list);
+    assert.ok(clean.puzzles.every(item => item.status === 'new'));
+    assert.equal(clean.merchant.balance, 0);
+  } finally { loaded.close(); }
 });
 
 test('desktop save transfer preserves merchant purchases and rejects spending without matching loot', async t => {
