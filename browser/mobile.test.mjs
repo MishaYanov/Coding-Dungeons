@@ -163,6 +163,50 @@ async function findDiamond(page) {
   await page.getByRole('heading', {name:goblinName}).waitFor();
 }
 
+test('a phone reconstructs a puzzle offline across a reload with touch controls', {timeout:120_000}, async t => {
+  const {default:catalog} = await import('../data/puzzles/typescript.mjs');
+  const puzzle = catalog.find(item => item.difficulty === 'easy');
+  const lines = puzzle.lines.filter(line => typeof line !== 'string');
+  const {page, context, origin} = await play(t);
+  await page.goto(origin + '?world=typescript');
+  await tap(page.getByRole('button', {name:'Download World 2', exact:true}));
+  await page.getByText('World 2 ready offline', {exact:true}).waitFor({timeout:90_000});
+  await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+  await context.setOffline(true);
+  await hero(page, 'Pocket Assembler');
+  await bookPage(page, 1);
+  const button = name => page.getByRole('button', {name, exact:true});
+  const dialog = page.getByRole('dialog', {name:'Coding Puzzles', exact:true});
+  const open = async () => {
+    await tap(button('More options'));
+    await tap(button('Challenges'));
+    await tap(button('Coding Puzzles'));
+  };
+  const fits = async () => assert.ok(await dialog.evaluate(node =>
+    [node, ...node.querySelectorAll('.dialog-content, .puzzle-controls, .puzzle-program')]
+      .every(panel => panel.scrollWidth <= panel.clientWidth)));
+
+  await open();
+  await button(puzzle.title).waitFor();
+  await fits();
+  await tap(button(puzzle.title));
+  await tap(dialog.getByLabel('Reconstruct the Code', {exact:true}));
+  await tap(button('Start puzzle'));
+  await tap(button(lines[0].correct.trim()));
+  await dialog.getByText('1 / ' + lines.length + ' placed', {exact:true}).waitFor();
+  await fits();
+  await page.reload();
+  await bookPage(page, 1);
+  await open();
+  await dialog.getByRole('combobox', {name:'Resume'}).selectOption(puzzle.id);
+  await dialog.getByText('1 / ' + lines.length + ' placed', {exact:true}).waitFor();
+  for (const line of lines.slice(1)) await tap(button(line.correct.trim()));
+  await tap(button('Submit solution'));
+  await dialog.getByRole('heading', {name:'Solution walkthrough'}).waitFor();
+  await dialog.getByText('1 diamond available', {exact:true}).waitFor();
+  await fits();
+});
+
 test('a phone downloads World 1, grades fights offline, and preserves hero state and drafts', {timeout:120_000}, async t => {
   const {page, context, origin} = await play(t);
   const download = page.getByRole('button', {name:'Download World 1', exact:true});

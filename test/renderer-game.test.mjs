@@ -75,6 +75,24 @@ const goblin = {
 };
 const defeatedGoblin = {...goblin, completed:['code', 'choice'], diamonds:3};
 
+test('goblin earnings refresh a matching puzzle balance and supersede a stale library read', async t => {
+  const late = deferredResponse();
+  const game = fixture(t, ({path}) => {
+    if (path === '/api/progress') return Response.json({merchant:{earned:3, balance:2}});
+    if (path === '/api/puzzles') return late.wait();
+    if (path === '/api/merchant') return Response.json({earned:6, balance:5});
+  });
+  await game.actions.boot();
+  const pending = game.actions.readPuzzles();
+  await late.requested;
+  game.actions.setDiamond(goblin);
+  game.actions.setDiamond(defeatedGoblin);
+  await setImmediate();
+  late.resolve(Response.json({puzzles:[], merchant:{earned:3, balance:2}}));
+  await pending;
+  assert.deepEqual(game.getSnapshot().merchant, {earned:6, balance:5});
+});
+
 test('goblin victory can be dismissed without removing progress or reopening on a repeated result', async t => {
   const game = fixture(t);
   await game.actions.boot();

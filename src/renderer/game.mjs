@@ -7,7 +7,7 @@ const lastPageKey = 'ferrum-last-page-v2';
 const selectedHeroKey = 'ferrum-selected-hero-v1';
 const selectedWorldKey = 'ferrum-mobile-world-v1';
 const mobile = import.meta.env?.MODE === 'mobile';
-const heroRoutes = /^\/api\/(?:progress(?:\/|$)|profile$|answers(?:\/|$)|grade$|encounters\/|levels\/|workbench\/|combat\/|trials(?:\/|$)|diamond(?:[/?]|$)|merchant(?:\/|$))/;
+const heroRoutes = /^\/api\/(?:progress(?:\/|$)|profile$|answers(?:\/|$)|grade$|encounters\/|levels\/|workbench\/|combat\/|trials(?:\/|$)|diamond(?:[/?]|$)|merchant(?:\/|$)|puzzles(?:\/|$))/;
 const emptyProgress = () => ({
   levels: new Map(), responses: new Map(), attempts: [], workbenchModes: new Map(),
   hardClears: new Set(), hardExerciseClears: new Set(), exerciseClears: null, progressError: '', forgeAnimation: null,
@@ -212,6 +212,14 @@ export function createGame() {
     if (isCurrentHero(hero) && version === merchantVersion) update({ merchant });
   }
 
+  async function readPuzzles(id) {
+    const hero = game.hero;
+    const version = ++merchantVersion;
+    const result = await api(id ? '/api/puzzles/' + encodeURIComponent(id) : '/api/puzzles', { hero });
+    if (isCurrentHero(hero) && version === merchantVersion) update({ merchant: result.merchant });
+    return result;
+  }
+
   async function equipMerchant(itemId, equipped) {
     const hero = game.hero;
     if (!hero || game.switchingHero) return;
@@ -305,7 +313,8 @@ export function createGame() {
       || game.diamond?.encounter?.id === diamond.encounter.id && !isDiamondComplete(game.diamond));
     const earnedMore = (diamond?.diamonds ?? 0) > game.diamonds;
     update({ diamond, diamonds: diamond?.diamonds ?? 0, diamondVictory: victory });
-    if (earnedMore && game.merchant?.earned !== diamond.diamonds) void refreshMerchant().catch(() => {});
+    // The wallet includes puzzle rewards. Its total can match new goblin earnings by coincidence.
+    if (earnedMore) void refreshMerchant().catch(() => {});
   }
 
   function dismissDiamond() {
@@ -331,8 +340,10 @@ export function createGame() {
     update({ diamondStarting: true });
     try {
       const started = await api('/api/diamond/start', { hero, method: 'POST', body: { page: page.page } });
-      if (isCurrentHero(hero)) update({ diamond: started, diamonds: started.diamonds ?? 0,
-        diamondFocus: true, diamondVictory: false });
+      if (isCurrentHero(hero)) {
+        setDiamond(started);
+        update({ diamondFocus: true, diamondVictory: false });
+      }
     } catch (error) {
       if (isCurrentHero(hero)) toast(error.message);
     } finally {
@@ -544,7 +555,7 @@ export function createGame() {
     actions: {
       api, boot, isCurrentHero, submitExpedition, persistDraft, clearDraft, refreshProgress, setMode, recordResponse,
       openPage, loadPage, readHash, changeZoom, openDialog, closeDialog, selectHero, deleteHero, saveProfile,
-      drinkPotion, startDiamond, setDiamond, dismissDiamond, refreshMerchant, equipMerchant, toast,
+      drinkPotion, startDiamond, setDiamond, dismissDiamond, refreshMerchant, equipMerchant, readPuzzles, toast,
     },
   };
 }

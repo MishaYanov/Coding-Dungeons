@@ -930,10 +930,139 @@ test('a One Life hero takes damage from an answer and uses a saved potion', asyn
   await health.getByText('0 potions', { exact: true }).waitFor();
 });
 
+test('the Challenges menu is limited to the two puzzle worlds', async t => {
+  for (const world of ['typescript', 'rust', 'javascript', 'csharp', 'go']) {
+    const page = await newPage(t, '#page=1', world);
+    await createHero(page, 'Puzzle Scout', 1);
+    const supported = world === 'typescript' || world === 'rust';
+    const challenges = page.getByRole('button', {name:'Challenges', exact:true});
+    assert.equal(await challenges.count(), supported ? 1 : 0, world);
+    if (supported) {
+      await challenges.click();
+      const menu = page.getByRole('dialog', {name:'Challenges'});
+      await menu.getByRole('button', {name:'Coding Puzzles', exact:true}).waitFor();
+      await menu.getByRole('button', {name:'Trials', exact:true}).click();
+    } else {
+      await page.getByRole('button', {name:'Trials', exact:true}).click();
+    }
+    await page.getByRole('dialog', {name:'Trials', exact:true}).waitFor();
+  }
+});
+
+async function openPuzzles(page) {
+  await page.getByRole('button', {name:'Challenges', exact:true}).click();
+  await page.getByRole('button', {name:'Coding Puzzles', exact:true}).click();
+  return page.getByRole('dialog', {name:'Coding Puzzles', exact:true});
+}
+
+test('puzzle choices stay neutral, a paid hint follows the failed snapshot, and rewards survive switching format', async t => {
+  const {default:catalog} = await import('../data/puzzles/typescript.mjs');
+  const [first, second] = catalog.filter(puzzle => puzzle.difficulty === 'easy');
+  const page = await newPage(t, '#page=1', 'typescript');
+  await page.getByRole('checkbox', {name:'One Life'}).check();
+  await createHero(page, 'The Assembler', 1);
+  const dialog = await openPuzzles(page);
+  const button = name => dialog.getByRole('button', {name, exact:true});
+  const slots = puzzle => puzzle.lines.filter(line => typeof line !== 'string');
+  const submit = button('Submit solution');
+  const hardest = catalog.at(-1).difficulty;
+  await dialog.getByLabel('Difficulty').selectOption(hardest);
+  assert.equal(await dialog.getByRole('list', {name:'Puzzles'}).getByRole('listitem').count(),
+    catalog.filter(item => item.difficulty === hardest).length);
+  await dialog.getByLabel('Difficulty').selectOption('easy');
+  await button(first.title).click();
+  await dialog.getByLabel('Assemble the Code', {exact:true}).check();
+  await button('Start puzzle').click();
+  assert.ok(await submit.isDisabled());
+  for (const line of slots(first)) await button(line.correct.trim()).click();
+  await submit.click();
+  await dialog.getByRole('heading', {name:'Solution walkthrough'}).waitFor();
+  await button('Back to library').click();
+  await button(second.title).click();
+  await dialog.getByLabel('Risk', {exact:true}).check();
+  await button('Start puzzle').click();
+  const [wrong, ...rest] = slots(second);
+  await button(wrong.wrong[0].text.trim()).click();
+  for (const line of rest) await button(line.correct.trim()).click();
+  assert.equal(await dialog.getByText('Wrong line', {exact:true}).count(), 0);
+  await submit.click();
+  await dialog.getByText('2 of 3 puzzle hearts', {exact:true}).waitFor();
+  assert.equal(await dialog.getByText('Wrong line', {exact:true}).count(), 0);
+  await dialog.getByRole('button', {name:/^Position 1,/}).click();
+  await button(wrong.wrong[1].text.trim()).click();
+  await button('Reveal wrong lines · 1 diamond').click();
+  await page.route('**/api/puzzles/*/hint*', async route => {
+    await route.fetch();
+    await route.abort();
+  }, {times:1});
+  await button('Spend 1 diamond').click();
+  await button('Retry last action').click();
+  const submitted = dialog.getByRole('group', {name:'Submitted code'});
+  const draft = dialog.getByRole('group', {name:'Assembled code'});
+  await submitted.getByText('Wrong line', {exact:true}).waitFor();
+  assert.equal(await draft.getByText('Wrong line', {exact:true}).count(), 0);
+  await button(wrong.wrong[0].text.trim()).click();
+  await draft.getByText('Wrong line', {exact:true}).waitFor();
+  await page.reload();
+  await openBookPage(page, 1);
+  await openPuzzles(page);
+  await dialog.getByRole('combobox', {name:'Progress', exact:true}).selectOption('attempted');
+  await button(second.title).click();
+  await dialog.getByText('Wrong line', {exact:true}).waitFor();
+  await button(wrong.correct.trim()).click();
+  await dialog.getByText('Review last submission', {exact:true}).waitFor();
+  assert.equal(await dialog.getByText('Wrong line', {exact:true}).isVisible(), false);
+  await submit.click();
+  await dialog.getByRole('heading', {name:'Solution walkthrough'}).waitFor();
+  await button('Replay reconstruction').click();
+  for (const line of slots(second)) await button(line.correct.trim()).click();
+  await submit.click();
+  await dialog.getByRole('heading', {name:'Solution walkthrough'}).waitFor();
+  await button('Close coding puzzles').click();
+  await page.getByRole('button', {name:'Character sheet', exact:true}).click();
+  const sheet = page.getByRole('dialog', {name:'Character sheet'});
+  await sheet.getByText('Diamonds collected · 3', {exact:true}).waitFor();
+  await sheet.getByText('Diamonds to spend · 2', {exact:true}).waitFor();
+  await sheet.getByText('2 / ' + catalog.length + ' solved', {exact:true}).waitFor();
+  await sheet.getByText(/One Life · 100 \/ 100 HP/).waitFor();
+});
+
+test('reconstruction supports dragging, keyboard moves, defeat review and a Practice restart', async t => {
+  const {default:catalog} = await import('../data/puzzles/rust.mjs');
+  const puzzle = catalog.find(item => item.difficulty === 'easy' && !item.orders?.length);
+  const lines = puzzle.lines.filter(line => typeof line !== 'string');
+  const page = await newPage(t, '#page=1', 'rust');
+  await createHero(page, 'Reconstructor', 1);
+  const dialog = await openPuzzles(page);
+  const button = name => dialog.getByRole('button', {name, exact:true});
+  await button(puzzle.title).click();
+  await dialog.getByLabel('Reconstruct the Code', {exact:true}).check();
+  await dialog.getByLabel('Risk', {exact:true}).check();
+  await button('Start puzzle').click();
+  const first = dialog.getByRole('button', {name:/^Position 1,/});
+  await button(lines[0].correct.trim()).dragTo(first);
+  for (const line of lines.slice(1)) await button(line.correct.trim()).click();
+  for (const hearts of [2, 1, 0]) {
+    await dialog.getByRole('button', {name:hearts === 1 ? /^Position 2,/ : /^Position 1,/}).click();
+    await dialog.getByRole('button', {name:'Move down', exact:true}).press('Enter');
+    await button('Submit solution').click();
+    await dialog.getByText(hearts + ' of 3 puzzle hearts', {exact:true}).waitFor();
+  }
+  assert.ok(await button('Reveal wrong lines · 1 diamond').isDisabled());
+  await button('Restart in Practice').click();
+  await dialog.getByText('Practice', {exact:true}).waitFor();
+  assert.ok(await button('Submit solution').isDisabled());
+  for (const line of lines) await button(line.correct.trim()).click();
+  await button('Submit solution').click();
+  await dialog.getByRole('heading', {name:'Solution walkthrough'}).waitFor();
+  await dialog.getByText('1 diamond available', {exact:true}).waitFor();
+});
+
 test('the trial board records a failed attempt and saves its first clear reward', async (t) => {
   const page = await newPage(t, '');
   await page.getByRole('checkbox', { name: 'One Life' }).check();
   await createHero(page, 'Foundry Challenger', 1);
+  await page.getByRole('button', { name: 'Challenges', exact: true }).click();
   await page.getByRole('button', { name: 'Trials', exact: true }).click();
   const trial = page.getByRole('dialog', { name: 'Trials', exact: true });
   await trial.getByRole('heading', { name: 'Borrowing Foundry Trial' }).waitFor();
@@ -951,6 +1080,7 @@ test('the trial board records a failed attempt and saves its first clear reward'
 
   await page.reload();
   await openBookPage(page, 1);
+  await page.getByRole('button', { name: 'Challenges', exact: true }).click();
   await page.getByRole('button', { name: 'Trials', exact: true }).click();
   await trial.getByText(/95 \/ 100 HP.*2 potions/).waitFor();
   assert.equal(await trial.getByRole('button', { name: 'Trial cleared' }).isDisabled(), true);
